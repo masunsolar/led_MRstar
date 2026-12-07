@@ -111,6 +111,7 @@ const flame = (t, rnd, h1, h2, bmin, bmax) => ({
 const FX = {
   clink: (f, p) => (p < 1 ? { hue: lerp(f.hue, 40, 0.6), sat: f.sat * 0.6, bri: Math.min(100, (f.bri ?? 50) + 30 * (1 - p)) } : f),
   growl: (f, p) => { const k = Math.sin(Math.PI * Math.min(1, p)); return { hue: lerp(f.hue, 0, k), sat: 1, bri: lerp(f.bri ?? 30, 12 + 28 * k, k) }; },
+  boom: (f, p) => { const k = Math.exp(-4 * p); return { hue: lerp(f.hue, 28, k), sat: 1, bri: Math.min(100, (f.bri ?? 50) + 60 * k) }; }, // erupção: clarão laranja que apaga devagar
   steps: (f, p) => ({ ...f, bri: Math.max(1, (f.bri ?? 30) * (1 - 0.75 * Math.sin(Math.PI * Math.min(1, p)))) }),
 };
 const FX_DUR = { clink: 0.15 };
@@ -271,7 +272,7 @@ export const SCENES = [
   { cat: 'rpg', id: 'dragon', sound: ['dragon'],  name: '🐉 Covil do dragão', run: (t, { rnd }) => ({ ...flame(t, rnd, 0, 22, 20, 60), bri: 15 + 85 * wave(t, 5) ** 2 }) },
   { cat: 'rpg', id: 'ice', sound: ['ice'],  name: '🧊 Caverna de gelo', run: (t) => ({ hue: 180 + 25 * n1(t * 0.5), sat: 0.35 + 0.4 * n2(t * 0.7), bri: 45 + 35 * n3(t * 1.5) }) },
   { cat: 'rpg', id: 'temple', sound: ['temple'], name: '⛪ Templo sagrado', run: (t) => ({ hue: 42 + 8 * n1(t * 0.3), sat: 0.55, bri: 65 + 30 * wave(t, 6) }) },
-  { cat: 'rpg', id: 'abyss', sound: ['hell'],  name: '🔥 Inferno', run: (t, { rnd }) => ({ hue: 8 * n1(t * 2), sat: 1, bri: 20 + 70 * wave(t, 2.5) * (0.8 + 0.2 * rnd()) }) },
+  { cat: 'rpg', id: 'abyss', sound: ['hell'],  name: '🔥 Inferno', ...withFx((t, { rnd }) => ({ hue: 8 * n1(t * 2), sat: 1, bri: 20 + 70 * wave(t, 2.5) * (0.8 + 0.2 * rnd()) })) },
   { cat: 'rpg', id: 'night', sound: ['nightroad'],  name: '🌙 Noite na estrada', run: (t) => ({ hue: 230 + 10 * n1(t * 0.2), sat: 0.75, bri: 10 + 10 * n2(t * 0.3) }) },
 
   /* ---------------- Relaxar ---------------- */

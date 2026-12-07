@@ -51,7 +51,7 @@ export const SOUNDS = {
  * no navegador: iam de -36 dB (tigelas) a -18 dB (batalha). Sem isto, trocar
  * de cena dava saltos de volume. Os números puxam todos para perto de -28 dB.
  */
-const LEVEL = { battle: 0.45, hell: 0.6, swamp: 1.6, woodland: 1.4, nightroad: 1.8, bowls: 2, temple: 1.2, dungeon: 1.2 };
+const LEVEL = { battle: 0.45, hell: 1, swamp: 1.6, woodland: 1.4, nightroad: 1.8, bowls: 2, temple: 1.2, dungeon: 1.2 };
 
 /**
  * MIXER POR CAMADA: o volume de cada parte de cada som, num lugar só.
@@ -65,6 +65,7 @@ export const MIX = {
   wind: { rec: 1, breeze: 1, gusts: 1, howl: 1 },
   thunder: { level: 1, rec: 1 },
   tavern: { fire: 1, synthfire: 0.25, lute: 1, clinks: 1, bells: 1, creaks: 1, synthcreaks: 1, mugdrop: 1, steps: 1, crowd: 1, laughs: 1, chairs: 1 }, // crowd/laughs/chairs = camada Vozes
+  hell: { inferno: 1, synthfire: 1, wind: 1, rumble: 1, drone: 1, flares: 1, lava: 1, steam: 1, eruptions: 1, beasts: 1, chains: 1 },
   dungeon: { drips: 1, synthdrips: 0.25, wind: 1, drone: 1, chains: 1, synthchains: 1, door: 1, echosteps: 1, growls: 1, run: 1, murmurs: 1 }, // growls/run/murmurs = camada Criaturas
 };
 // Sons antigos (sintetizados) que agora têm versão gravada: continuam no painel, mas começam desligados
@@ -82,6 +83,7 @@ export const PANEL = {
   tavern: [['tavern', 'fire', '🔥 Lareira gravada'], ['tavern', 'synthfire', '🔥 Fogo sintetizado'], ['tavern', 'lute', '🪕 Alaúde'], ['tavern', 'clinks', '🍻 Copos e canecas (gravados)'], ['tavern', 'bells', '🔔 Canecas sintetizadas'], ['tavern', 'creaks', '🪵 Madeira rangendo (gravada)'], ['tavern', 'synthcreaks', '🪵 Rangido sintetizado'], ['tavern', 'mugdrop', '🍺 Caneca batendo na mesa'], ['tavern', 'steps', '👣 Passos no assoalho']],
   tavern_voices: [['tavern', 'crowd', '🗣️ Burburinho'], ['tavern', 'laughs', '😂 Risadas'], ['tavern', 'chairs', '🪑 Cadeiras arrastando']],
   dungeon: [['dungeon', 'drips', '💧 Gotas gravadas'], ['dungeon', 'synthdrips', '💧 Gotas sintetizadas'], ['dungeon', 'wind', '🌬️ Vento baixo'], ['dungeon', 'drone', '〰️ Zumbido grave'], ['dungeon', 'chains', '⛓️ Correntes (gravadas)'], ['dungeon', 'synthchains', '⛓️ Correntes sintetizadas'], ['dungeon', 'door', '🚪 Porta rangendo'], ['dungeon', 'echosteps', '👣 Passos ecoando']],
+  hell: [['hell', 'inferno', '🔥 Muralha de fogo (gravada)'], ['hell', 'synthfire', '🔥 Estalos de fogo'], ['hell', 'flares', '🌋 Labaredas subindo'], ['hell', 'lava', '🫧 Lava borbulhando'], ['hell', 'steam', '♨️ Vapor nas fendas'], ['hell', 'eruptions', '💥 Erupções ao longe'], ['hell', 'beasts', '👹 Feras rosnando'], ['hell', 'chains', '⛓️ Correntes e grilhões'], ['hell', 'wind', '🌬️ Vento do abismo'], ['hell', 'rumble', '〰️ Ronco da terra'], ['hell', 'drone', '🎻 Zumbido dissonante']],
   dungeon_creatures: [['dungeon', 'growls', '🐺 Rosnados'], ['dungeon', 'run', '🏃 Passos correndo'], ['dungeon', 'murmurs', '👥 Murmúrios ao longe']],
 };
 
@@ -483,6 +485,26 @@ export class SoundEngine {
   }
 
   stopAll() { this.play([]); }
+
+  /** Como sampleBed, mas numa velocidade fixa (mais lento = mais grave e maior). */
+  sampleBedRate(dest, key, vol, rate) {
+    const e = this.sampleBuf(key);
+    const XF = 2.5;
+    this.task((t) => {
+      if (!e.buf) return t + 0.5;
+      const d = e.buf.duration;
+      const len = Math.min(d / rate - 0.1, rand(20, 40));
+      const off = rand(0, Math.max(0, d - len * rate));
+      const s = this.ac.createBufferSource();
+      s.buffer = e.buf; s.playbackRate.value = rate * rand(0.97, 1.03);
+      const g = this.amp(0);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + XF);
+      g.gain.setValueAtTime(vol, t + len - XF); g.gain.linearRampToValueAtTime(0, t + len);
+      s.connect(g).connect(dest);
+      s.start(t, off, len * rate);
+      return t + len - XF;
+    });
+  }
 
   /** Painel de som mudou: remonta as camadas tocando (troca com fade de ~1 s). */
   remix() {
@@ -1371,31 +1393,69 @@ export class SoundEngine {
 
   /** Inferno: fogo enorme, lava borbulhando, vapor chiando e metal batendo ao longe. */
   make_hell(bus) {
-    this.make_fire(bus);
-    this.make_rumble(bus);
-    this.drone(this.place(bus, 0, 0.6), [41.2, 58.3], { vol: 0.1, type: 'sawtooth', lp: 220 }); // grave dissonante
-    this.task((t) => { // labaredas
-      const d = rand(1.5, 3);
+    this.preload(['fire', 'growl-1', 'growl-2', 'chains-1', 'chains-2', 'thunder-far-1', 'thunder-far-2', 'cave-wind']);
+    const h = (k) => mix('hell', k);
+    // MURALHA DE FOGO: a lareira gravada tocada bem mais devagar vira um
+    // incêndio enorme rugindo; duas cópias em velocidades diferentes, uma de cada lado
+    if (h('inferno')) {
+      for (const [pan, rate] of [[-0.5, 0.55], [0.5, 0.7]]) {
+        const lp = this.filt('lowpass', 2500); lp.connect(this.place(bus, pan, 0.35));
+        const g = this.amp(0); g.connect(lp);
+        this.wander(g.gain, 0.6 * h('inferno'), 1.1 * h('inferno'), 1, 4); // o fogo "respira"
+        this.sampleBedRate(g, 'fire', 1, rate);
+      }
+    }
+    if (h('synthfire')) { const f = this.amp(h('synthfire')); f.connect(bus); this.make_fire(f); }
+    // VENTO DO ABISMO: o vento da caverna bem grave
+    if (h('wind')) {
+      const lp = this.filt('lowpass', 700); lp.connect(this.place(bus, 0, 0.8));
+      this.sampleBedRate(lp, 'cave-wind', 0.6 * h('wind'), 0.6);
+    }
+    if (h('rumble')) { const r = this.amp(1.3 * h('rumble')); r.connect(bus); this.make_rumble(r); }
+    if (h('drone')) this.drone(this.place(bus, 0, 0.6), [41.2, 58.3], { vol: 0.16 * h('drone'), type: 'sawtooth', lp: 260 }); // grave dissonante
+    if (h('flares')) this.task((t) => { // labaredas subindo
+      const d = rand(1.2, 3);
       const s = this.noise('brown', t, d + 0.1);
       const lp = this.filt('lowpass', 300);
-      lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(1200, t + d * 0.3); lp.frequency.exponentialRampToValueAtTime(200, t + d);
+      lp.frequency.setValueAtTime(300, t); lp.frequency.linearRampToValueAtTime(1600, t + d * 0.3); lp.frequency.exponentialRampToValueAtTime(200, t + d);
       const g = this.amp(0);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.7, t + d * 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      s.connect(lp).connect(g).connect(this.place(bus, rand(-0.6, 0.6), 0.4));
-      return t + rand(2, 6);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(1.1 * h('flares'), t + d * 0.3); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      s.connect(lp).connect(g).connect(this.place(bus, rand(-0.8, 0.8), 0.4));
+      return t + this.gap(0.8, 3);
     });
-    this.task((t) => { this.blop(this.place(bus, rand(-0.7, 0.7), 0.5), t, { f: rand(50, 80), vol: 0.4 }); return t + rand(0.6, 2.5); }); // lava
-    this.task((t) => { // vapor
+    if (h('lava')) this.task((t) => { this.blop(this.place(bus, rand(-0.8, 0.8), 0.5), t, { f: rand(40, 80), vol: 0.6 * h('lava') }); return t + this.gap(0.3, 1.5); }); // lava borbulhando
+    if (h('steam')) this.task((t) => { // vapor saindo das fendas
       const d = rand(1, 2.5);
       const s = this.noise('white', t, d + 0.1);
       const g = this.amp(0);
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.12, t + 0.2); g.gain.exponentialRampToValueAtTime(0.001, t + d);
-      s.connect(this.filt('highpass', 3500)).connect(g).connect(this.place(bus, rand(-0.8, 0.8), 0.3));
-      return t + rand(5, 12);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.18 * h('steam'), t + 0.2); g.gain.exponentialRampToValueAtTime(0.001, t + d);
+      s.connect(this.filt('highpass', 3500)).connect(g).connect(this.place(bus, rand(-0.9, 0.9), 0.3));
+      return t + this.gap(4, 10);
     });
-    this.task((t) => { if (t > this.ac.currentTime + 1) this.clank(this.place(bus, rand(-1, 1), 1.3), t, { f: rand(120, 220), vol: 0.25, dur: 3 }); return t + rand(8, 20); });
+    if (h('eruptions')) this.task((t) => { // ERUPÇÕES: estrondo grave ao longe (trovão gravado, bem lento) + clarão laranja
+      if (t > this.ac.currentTime + 1) {
+        const lp = this.filt('lowpass', 900); lp.connect(this.place(bus, rand(-0.9, 0.9), 0.7));
+        const played = this.slice(lp, ['thunder-far-1', 'thunder-far-2'], t, { max: rand(3, 6), vol: rand(0.6, 1) * h('eruptions'), rate: rand(0.5, 0.65), light: { type: 'boom' } });
+        if (!played) this.drum(lp, t, { f: 45, vol: 0.8 * h('eruptions'), len: 1.5 });
+      }
+      return t + this.gap(8, 20);
+    });
+    if (h('beasts')) this.task((t) => { // FERAS: rosnados graves (bicho de verdade, bem mais lento) com eco -> pulso vermelho
+      if (t > this.ac.currentTime + 1) {
+        const lp = this.filt('lowpass', rand(900, 1600)); lp.connect(this.place(bus, rand(-1, 1), 1.2));
+        this.slice(lp, ['growl-1', 'growl-2'], t, { max: rand(2, 5), vol: rand(0.5, 0.8) * h('beasts'), rate: rand(0.45, 0.65), light: { type: 'growl' } });
+      }
+      return t + this.gap(10, 25);
+    });
+    if (h('chains')) this.task((t) => { // correntes arrastando e grilhões
+      if (t > this.ac.currentTime + 1) {
+        const lp = this.filt('lowpass', 2500); lp.connect(this.place(bus, rand(-1, 1), 1.2));
+        this.slice(lp, ['chains-1', 'chains-2'], t, { max: rand(1.5, 3), vol: rand(0.2, 0.35) * h('chains'), rate: rand(0.6, 0.8) });
+        this.clank(this.place(bus, rand(-1, 1), 1.3), t + rand(1, 3), { f: rand(120, 220), vol: 0.25 * h('chains'), dur: 3 });
+      }
+      return t + this.gap(6, 15);
+    });
   }
-
   /** Noite na estrada: grilos, brisa, coruja e cascos de cavalo passando ao longe. */
   make_nightroad(bus) {
     this.make_crickets(bus);
