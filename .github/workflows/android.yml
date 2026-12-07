@@ -17,19 +17,22 @@ jobs:
         with: { distribution: temurin, java-version: 21 }
       - run: npm install
       - run: npx cap add android
-      - name: Ícone do app
-        continue-on-error: true
-        run: |
-          mkdir -p assets
-          cp app/icons/icon-512.png assets/icon-only.png
-          cp app/icons/icon-512.png assets/icon-foreground.png
-          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#0d0f14' --iconBackgroundColorDark '#0d0f14'
       - name: Permissão de microfone (cenas de batida no celular)
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $M
           grep -n permission $M
       - run: npx cap sync android
+      - name: Ícone do app
+        # Ícone simples (PNG) em todas as densidades; tiramos o ícone "adaptativo"
+        # padrão do Capacitor, que espera camadas de fundo/frente separadas.
+        run: |
+          R=android/app/src/main/res
+          rm -rf $R/mipmap-anydpi-v26
+          for d in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp app/icons/icon-192.png $R/mipmap-$d/ic_launcher.png
+            cp app/icons/icon-192.png $R/mipmap-$d/ic_launcher_round.png
+          done
       - name: Compilar
         working-directory: android
         run: ./gradlew assembleDebug --no-daemon
