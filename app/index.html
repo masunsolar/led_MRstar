@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0e0f13">
+  <title>Fita LED</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Cabeçalho: status da conexão sempre visível -->
+  <header class="top">
+    <div class="status" id="status" data-state="desconectado">
+      <span class="dot"></span>
+      <span id="status-text">Desconectado</span>
+    </div>
+    <button class="icon-btn" id="btn-settings" aria-label="Configurações">⚙</button>
+  </header>
+
+  <main>
+    <!-- Aviso quando o navegador não tem Web Bluetooth -->
+    <section class="card warn" id="unsupported" hidden>
+      <strong>Este navegador não tem Web Bluetooth.</strong>
+      <p>Use o Chrome (ou Edge) atualizado no Windows ou Android. No Android,
+        deixe Bluetooth e Localização ligados e permita "Dispositivos próximos" para o Chrome.
+        A página precisa abrir por <b>https://</b> ou <b>localhost</b>.</p>
+    </section>
+
+    <!-- Roda de cores: ângulo = matiz, distância do centro = saturação -->
+    <section class="wheel-wrap">
+      <canvas id="wheel" width="600" height="600" aria-label="Roda de cores"></canvas>
+      <div class="wheel-knob" id="knob"></div>
+    </section>
+
+    <section class="card">
+      <label class="row" for="brightness">
+        <span>Brilho</span><output id="brightness-out">100%</output>
+      </label>
+      <input type="range" id="brightness" min="1" max="100" value="100">
+    </section>
+
+    <!-- Cenas: animações calculadas pelo app -->
+    <section class="card">
+      <div class="row"><span>Cenas</span><span class="hint" id="scene-hint">feitas pelo app</span></div>
+      <div class="tabs" id="scene-tabs"></div>
+      <!-- Som ambiente gerado pelo app (sai na caixa de som do PC/celular) -->
+      <div class="sound-row">
+        <label class="switch"><input type="checkbox" id="sound-on"><span>🔊 Som ambiente</span></label>
+        <input type="range" id="volume" min="0" max="100" value="80" aria-label="Volume">
+      </div>
+      <div class="effects" id="scenes"></div>
+      <!-- Gatilhos de RPG: aparecem só na aba RPG -->
+      <div id="triggers-box" hidden>
+        <div class="row sub"><span>Gatilhos rápidos</span><span class="hint">tocam por cima da cena</span></div>
+        <div class="triggers" id="triggers"></div>
+      </div>
+      <!-- Spotify: aparece na aba Música -->
+      <div id="spotify-box" class="spotify" hidden>
+        <span id="spotify-text">Spotify não conectado</span>
+        <button class="chip" id="btn-spotify">Conectar Spotify</button>
+      </div>
+      <button class="chip wide" id="btn-stop-audio" hidden>⏹ Parar captura de áudio</button>
+    </section>
+
+    <section class="card">
+      <div class="row"><span>Efeitos da fita</span>
+        <button class="chip" id="btn-static">Cor fixa</button>
+      </div>
+      <div class="effects" id="effects"></div>
+      <label class="row" for="speed"><span>Velocidade</span><output id="speed-out">50</output></label>
+      <input type="range" id="speed" min="0" max="100" value="50">
+    </section>
+
+    <!-- Timer -->
+    <section class="card">
+      <div class="row"><span>Timer</span><span class="hint" id="timer-summary"></span></div>
+      <div class="timer-row">
+        <label class="switch"><input type="checkbox" id="on-enabled"><span>Ligar às</span></label>
+        <input type="time" id="on-at" value="18:00">
+      </div>
+      <div class="timer-row">
+        <label class="switch"><input type="checkbox" id="off-enabled"><span>Desligar às</span></label>
+        <input type="time" id="off-at" value="23:30">
+      </div>
+      <div class="timer-row">
+        <span>Desligar em</span>
+        <select id="sleep">
+          <option value="0">—</option>
+          <option value="15">15 min</option><option value="30">30 min</option>
+          <option value="60">1 h</option><option value="120">2 h</option>
+        </select>
+      </div>
+      <p class="hint">O timer funciona com o app aberto (pode ficar minimizado no PC).</p>
+    </section>
+  </main>
+
+  <!-- Barra de baixo: fica onde o polegar alcança -->
+  <footer class="bottom">
+    <button class="btn" id="btn-connect">Conectar</button>
+    <button class="power" id="btn-power" aria-label="Ligar/desligar">⏻</button>
+  </footer>
+
+  <!-- Painel de configurações -->
+  <dialog id="settings">
+    <h2>Configurações</h2>
+    <h3>Teste de cores</h3>
+    <p class="hint">Toque em cada botão e veja se a fita mostra a MESMA cor do botão.
+      Se vermelho e verde trocarem, mude a ordem dos canais abaixo.</p>
+    <div class="test-row">
+      <button class="test r" data-test="0">Vermelho</button>
+      <button class="test g" data-test="120">Verde</button>
+      <button class="test b" data-test="240">Azul</button>
+    </div>
+    <h3>Atraso da luz <span id="light-delay-val" class="hint"></span></h3>
+    <p class="hint">A fita leva um tempinho para receber cada comando pelo Bluetooth. O app manda a luz
+      esse tanto ANTES do som, para os dois chegarem juntos. Teste com o relâmpago: se o trovão vier
+      antes do clarão, aumente; se o clarão vier muito antes, diminua.</p>
+    <input id="light-delay" type="range" min="0" max="300" step="10">
+    <button id="light-delay-test" class="btn">⚡ Testar com relâmpago</button>
+    <h3>Ordem dos canais da fita</h3>
+    <select id="order"></select>
+    <p class="hint">Sua fita foi testada em 06/12/2026: <b>GRB</b>.
+      Isto não grava nada no controlador; só muda a conta que o app faz.</p>
+    <h3>Spotify (opcional)</h3>
+    <p class="hint">Só para a cena "Spotify: batida" (cores da capa; a batida vem do áudio do PC). Requer Spotify Premium e um app criado em
+      developer.spotify.com (passo a passo no README). Redirect URI para cadastrar:</p>
+    <pre id="redirect-uri"></pre>
+    <input id="spotify-client" placeholder="Client ID do seu app Spotify" autocomplete="off">
+    <p class="hint">Deu "INVALID_CLIENT"? Confira: 1) o app foi aberto pelo atalho (endereço acima começa com
+      http://127.0.0.1:8787); 2) o Redirect URI no painel é idêntico ao de cima, com a barra no final, e você clicou
+      em Save; 3) colou o "Client ID", não o "Client secret"; 4) marcou "Web API" ao criar o app.</p>
+    <h3>Últimos comandos enviados</h3>
+    <pre id="log"></pre>
+    <form method="dialog"><button class="btn">Fechar</button></form>
+  </dialog>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

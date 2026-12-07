@@ -1,0 +1,43 @@
+# Gera o APK de Android com o Capacitor e publica na Release "apk".
+# Por que no GitHub: o kit do Android (SDK) é grande e já vem instalado nas
+# máquinas do GitHub Actions. Nada é instalado no seu PC.
+name: APK Android
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions: { contents: write }
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm install
+      - run: npx cap add android
+      - name: Ícone do app
+        continue-on-error: true
+        run: |
+          mkdir -p assets
+          cp app/icons/icon-512.png assets/icon-only.png
+          cp app/icons/icon-512.png assets/icon-foreground.png
+          npx --yes @capacitor/assets generate --android --iconBackgroundColor '#0d0f14' --iconBackgroundColorDark '#0d0f14'
+      - name: Permissão de microfone (cenas de batida no celular)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.RECORD_AUDIO" />\n    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />#' $M
+          grep -n permission $M
+      - run: npx cap sync android
+      - name: Compilar
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+      - run: cp android/app/build/outputs/apk/debug/app-debug.apk fita-led.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: fita-led-apk, path: fita-led.apk }
+      - name: Publicar na Release "apk"
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release delete apk --yes --cleanup-tag || true
+          gh release create apk fita-led.apk --title "Fita LED (Android)" --notes "APK gerado automaticamente do commit ${GITHUB_SHA::7}. Baixe fita-led.apk no celular e instale."

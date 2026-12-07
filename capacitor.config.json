@@ -1,0 +1,6 @@
+{
+  "appId": "com.fitaled.app",
+  "appName": "Fita LED",
+  "webDir": "app",
+  "android": { "backgroundColor": "#0d0f14" }
+}
