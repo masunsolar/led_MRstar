@@ -15,7 +15,7 @@ import * as P from './protocol.js';
 import { LedConnection } from './ble.js';
 import { SCENES, CATEGORIES, TRIGGERS, SceneRunner } from './scenes.js';
 import { SpotifyLink } from './spotify.js';
-import { SoundEngine } from './sound.js';
+import { SoundEngine, PANEL, mixGet, mixSet } from './sound.js';
 import { LightTimer } from './timer.js';
 
 const $ = (id) => document.getElementById(id);
@@ -25,6 +25,8 @@ const DEFAULTS = {
   hue: 0, sat: 1, brightness: 100, on: true, effect: null, scene: null, speed: 50, order: 'GRB', sceneCat: 'rpg', soundOn: true, volume: 80, lightDelay: 80,
   timer: { onAt: '18:00', onEnabled: false, offAt: '23:30', offEnabled: false, sleepUntil: null, wakeAt: '07:00', wakeEnabled: false },
   favs: [],
+  soundExtras: {}, // camadas opcionais ligadas: { tavern_voices: true, ... }
+  intensity: 1, // eventos de som: 0,5 baixa · 1 média · 1,8 alta
 };
 const saved = JSON.parse(localStorage.getItem('led-state') || '{}');
 const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer } };
@@ -253,6 +255,7 @@ scenes.speed = sceneSpeed();
 const sound = new SoundEngine();
 sound.setVolume(state.volume / 100);
 sound.lightDelay = state.lightDelay;
+sound.intensity = state.intensity;
 // som -> luz: a cena lê a energia do som e recebe eventos (gota, estalo)
 scenes.soundState = () => (state.soundOn && sound.playing.length ? { energy: sound.energy, thunder: sound.thunderLevel } : null);
 sound.onLight = (ev) => scenes.soundEvent(ev);
@@ -261,8 +264,71 @@ window.fita = { sound, scenes, conn }; // para inspecionar no console (F12)
 scenes.onSfx = (sfx) => { if (state.soundOn && sfx.thunder) sound.thunder(sfx.thunder, sfx.delay, sfx.strokes, sfx.long); };
 /** Toca as camadas de som da cena atual (ou silencia). */
 function syncSound() {
-  sound.play(state.soundOn && scenes.current?.sound ? scenes.current.sound : []);
+  const sc = scenes.current;
+  const extras = (sc?.extras ?? []).filter((x) => state.soundExtras[x]); // camadas opcionais ligadas
+  sound.play(state.soundOn && sc?.sound ? [...sc.sound, ...extras] : []);
+  renderExtras();
+  renderPanel();
 }
+
+/* ---------------- painel de som ---------------- */
+// Uma linha por som da cena aberta: liga/desliga + volume (0 a 200% do padrão).
+let remixTimer = 0;
+const remixSoon = () => { clearTimeout(remixTimer); remixTimer = setTimeout(() => sound.remix(), 350); };
+function renderPanel() {
+  const items = [];
+  const seen = new Set();
+  for (const layer of sound.playing) {
+    for (const [g, k, label] of PANEL[layer] ?? []) {
+      if (!seen.has(`${g}.${k}`)) { seen.add(`${g}.${k}`); items.push([g, k, label]); }
+    }
+  }
+  $('sound-panel').hidden = !items.length;
+  $('sound-panel-rows').replaceChildren(...items.map(([g, k, label]) => {
+    const m = mixGet(g, k);
+    const row = document.createElement('div');
+    row.className = 'panel-row';
+    const sw = Object.assign(document.createElement('input'), { type: 'checkbox', checked: m.on, title: 'Ligar/desligar' });
+    const name = Object.assign(document.createElement('span'), { textContent: label });
+    const pct = Math.round((m.vol / (m.def || 1)) * 100);
+    const vol = Object.assign(document.createElement('input'), { type: 'range', min: 0, max: 200, step: 5, value: pct, disabled: !m.on });
+    vol.setAttribute('aria-label', `Volume: ${label}`);
+    const out = Object.assign(document.createElement('output'), { textContent: `${pct}%` });
+    const commit = () => {
+      mixSet(g, k, { on: sw.checked, vol: (Number(vol.value) / 100) * (m.def || 1) });
+      vol.disabled = !sw.checked;
+      out.textContent = `${vol.value}%`;
+      remixSoon();
+    };
+    sw.addEventListener('change', commit);
+    vol.addEventListener('input', () => { out.textContent = `${vol.value}%`; });
+    vol.addEventListener('change', commit);
+    row.append(sw, name, vol, out);
+    return row;
+  }));
+}
+$('sound-panel-reset').addEventListener('click', () => {
+  if (!confirm('Voltar todos os sons do painel ao volume padrão?')) return;
+  localStorage.removeItem('sound-mix');
+  location.reload(); // o padrão é lido ao abrir
+});
+// Camadas opcionais (desligadas por padrão): aparecem só quando a cena aberta tem alguma
+const EXTRA_NAMES = { tavern_voices: '🗣️ Vozes', dungeon_creatures: '👁️ Criaturas e presença' };
+function renderExtras() {
+  const list = scenes.current?.extras ?? [];
+  $('sound-extras').hidden = !list.length;
+  $('extras-list').replaceChildren(...list.map((x) => {
+    const l = document.createElement('label');
+    l.className = 'switch';
+    const c = Object.assign(document.createElement('input'), { type: 'checkbox', checked: !!state.soundExtras[x] });
+    c.addEventListener('change', () => { state.soundExtras[x] = c.checked; save(); syncSound(); });
+    const s = document.createElement('span'); s.textContent = EXTRA_NAMES[x] ?? x;
+    l.append(c, s);
+    return l;
+  }));
+}
+$('intensity').value = String(state.intensity);
+$('intensity').addEventListener('change', (e) => { state.intensity = Number(e.target.value); sound.intensity = state.intensity; save(); });
 // "Atraso da luz": quanto a fita demora para mostrar um comando. O app manda a
 // luz esse tanto ANTES do som, para os dois chegarem juntos.
 $('light-delay').value = state.lightDelay;
@@ -356,6 +422,8 @@ function stopScene() {
   scenes.stop();
   sound.stopAll();
   renderAudio();
+  renderExtras();
+  renderPanel();
   state.scene = null;
   markScene();
   markEffect();

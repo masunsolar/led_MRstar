@@ -57,6 +57,19 @@
         <label class="switch"><input type="checkbox" id="sound-on"><span>🔊 Som ambiente</span></label>
         <input type="range" id="volume" min="0" max="100" value="80" aria-label="Volume">
       </div>
+      <!-- camadas opcionais da cena aberta (Vozes, Criaturas) e intensidade dos eventos -->
+      <div class="sound-extras" id="sound-extras" hidden>
+        <span id="extras-list"></span>
+        <label>Intensidade
+          <select id="intensity"><option value="0.5">Baixa</option><option value="1">Média</option><option value="1.8">Alta</option></select>
+        </label>
+      </div>
+      <!-- painel de som: liga/desliga e volume de cada som da cena aberta -->
+      <details class="sound-panel" id="sound-panel" hidden>
+        <summary>🎚️ Painel de som</summary>
+        <div id="sound-panel-rows"></div>
+        <button class="chip" id="sound-panel-reset">Voltar ao padrão</button>
+      </details>
       <div class="effects" id="scenes"></div>
       <!-- Gatilhos de RPG: aparecem só na aba RPG -->
       <div id="triggers-box" hidden>

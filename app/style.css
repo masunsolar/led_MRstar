@@ -150,3 +150,14 @@ pre#log {
 /* tecla de atalho em cada gatilho */
 .triggers button[data-key] { position: relative; }
 .triggers button[data-key]::after { content: attr(data-key); position: absolute; top: 2px; right: 5px; font-size: 9px; opacity: .45; }
+/* camadas opcionais de som da cena aberta */
+.sound-extras { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin: 4px 0 10px; font-size: 14px; }
+.sound-extras #extras-list { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.sound-extras select { background: var(--card, #1a1c22); color: inherit; border: 1px solid #333; border-radius: 8px; padding: 4px 6px; margin-left: 6px; }
+/* painel de som */
+.sound-panel { margin: 4px 0 12px; border: 1px solid #2c2f38; border-radius: 12px; padding: 8px 10px; }
+.sound-panel summary { cursor: pointer; font-size: 14px; }
+.panel-row { display: grid; grid-template-columns: auto 1fr minmax(90px, 40%) 3.2em; gap: 8px; align-items: center; padding: 5px 0; font-size: 13px; }
+.panel-row input[type="range"]:disabled { opacity: .35; }
+.panel-row output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
+.sound-panel .chip { margin-top: 6px; }

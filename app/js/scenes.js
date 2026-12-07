@@ -100,6 +100,39 @@ const flame = (t, rnd, h1, h2, bmin, bmax) => ({
   hue: lerp(h1, h2, n1(t * 3)), sat: 1, bri: lerp(bmin, bmax, 0.7 * n2(t * 4) + 0.3 * rnd()),
 });
 
+/**
+ * LUZ DOS SONS GRAVADOS: cada som solto avisa a luz na hora exata em que toca
+ * (já adiantado pelo "atraso da luz"). O efeito passa POR CIMA da cor da cena,
+ * sem trocar o padrão dela:
+ *  clink  brinde: faísca quente bem curta
+ *  growl  rosnado: pulso vermelho escuro que cresce e some junto com o som
+ *  steps  passos correndo: a luz escurece como uma sombra passando
+ */
+const FX = {
+  clink: (f, p) => (p < 1 ? { hue: lerp(f.hue, 40, 0.6), sat: f.sat * 0.6, bri: Math.min(100, (f.bri ?? 50) + 30 * (1 - p)) } : f),
+  growl: (f, p) => { const k = Math.sin(Math.PI * Math.min(1, p)); return { hue: lerp(f.hue, 0, k), sat: 1, bri: lerp(f.bri ?? 30, 12 + 28 * k, k) }; },
+  steps: (f, p) => ({ ...f, bri: Math.max(1, (f.bri ?? 30) * (1 - 0.75 * Math.sin(Math.PI * Math.min(1, p)))) }),
+};
+const FX_DUR = { clink: 0.15 };
+function applyFx(f, mem) {
+  if (!f || !mem.fx) return f;
+  const now = performance.now();
+  mem.fx = mem.fx.filter((x) => now < x.at + x.dur * 1000);
+  for (const x of mem.fx) f = FX[x.type]?.(f, (now - x.at) / (x.dur * 1000)) ?? f;
+  return f;
+}
+/** Dá a uma cena a reação aos sons gravados (run + onSound), sem mudar o padrão de cor dela. */
+function withFx(run) {
+  return {
+    run: (t, c) => { const f = run(t, c); c.mem.base = f; return applyFx(f, c.mem); },
+    onSound: (ev, { mem }) => {
+      if (!FX[ev.type]) return null;
+      (mem.fx ??= []).push({ type: ev.type, at: performance.now(), dur: FX_DUR[ev.type] ?? ev.dur ?? 1 });
+      return applyFx(mem.base, mem); // já manda o 1º quadro do efeito, sem esperar o próximo tique
+    },
+  };
+}
+
 export const CATEGORIES = [
   { id: 'rpg', name: '🎲 RPG' },
   { id: 'relax', name: '🧘 Relaxar' },
@@ -211,15 +244,15 @@ function decay(mem, now, heavy) {
 
 export const SCENES = [
   /* ---------------- RPG: ambientação de mesa ---------------- */
-  { cat: 'rpg', id: 'tavern', sound: ['tavern'],  name: '🍺 Taverna', run: (t, { rnd }) => flame(t * 0.6, rnd, 22, 38, 45, 80) },
+  { cat: 'rpg', id: 'tavern', sound: ['tavern'], extras: ['tavern_voices'], name: '🍺 Taverna', ...withFx((t, { rnd }) => flame(t * 0.6, rnd, 22, 38, 45, 80)) },
   { cat: 'rpg', id: 'campfire', sound: ['camp'],  name: '🏕️ Acampamento', run: (t, { rnd }) => flame(t, rnd, 12, 30, 25, 65) },
   {
-    cat: 'rpg', id: 'dungeon', sound: ['dungeon'],  name: '🗝️ Masmorra',
+    cat: 'rpg', id: 'dungeon', sound: ['dungeon'], extras: ['dungeon_creatures'], name: '🗝️ Masmorra',
     // frio e escuro; de vez em quando uma tocha distante "acende"
-    run: (t) => {
+    ...withFx((t) => {
       const torch = n3(t * 0.4) > 0.75;
       return torch ? { hue: 25, sat: 1, bri: 25 + 15 * n1(t * 5) } : { hue: 195 + 20 * n1(t * 0.3), sat: 0.8, bri: 10 + 10 * n2(t * 0.5) };
-    },
+    }),
   },
   { cat: 'rpg', id: 'forest', sound: ['woodland'],  name: '🌲 Floresta', run: (t) => ({ hue: 85 + 50 * n1(t * 0.4), sat: 0.9, bri: 35 + 45 * n2(t * 0.8) }) },
   { cat: 'rpg', id: 'swamp', sound: ['swamp'],  name: '🐸 Pântano', run: (t) => ({ hue: 70 + 25 * n1(t * 0.3), sat: 0.85, bri: 15 + 25 * n2(t * 0.4) }) },

@@ -1,0 +1,332 @@
+{
+  "rain-heavy": {
+    "file": "rain-heavy.mp3",
+    "title": "Heavy Rain",
+    "author": "EricsSoundschmiede",
+    "source": "https://freesound.org/people/EricsSoundschmiede/sounds/666624/",
+    "preview": "https://cdn.freesound.org/previews/666/666624_1106446-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Tempestade (chuva forte)"
+  },
+  "rain-soft": {
+    "file": "rain-soft.mp3",
+    "title": "Rain in Munich Westpark",
+    "author": "myLoop",
+    "source": "https://freesound.org/people/myLoop/sounds/849800/",
+    "preview": "https://cdn.freesound.org/previews/849/849800_18387771-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Chuva calma, Climas: Chuva"
+  },
+  "rain-woods": {
+    "file": "rain-woods.mp3",
+    "title": "gentle rainfall",
+    "author": "rasunter255",
+    "source": "https://freesound.org/people/rasunter255/sounds/416227/",
+    "preview": "https://cdn.freesound.org/previews/416/416227_5438412-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Chuva calma, Climas: Chuva"
+  },
+  "wind-howl": {
+    "file": "wind-howl.mp3",
+    "title": "Howling wind through window in tower",
+    "author": "tomhannen",
+    "source": "https://freesound.org/people/tomhannen/sounds/486599/",
+    "preview": "https://cdn.freesound.org/previews/486/486599_1121623-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 31,
+    "scene": "Vento (Tempestade, Climas)"
+  },
+  "thunder-close-1": {
+    "file": "thunder-close-1.mp3",
+    "title": "Thunder, pretty close crack",
+    "author": "TRP",
+    "source": "https://freesound.org/people/TRP/sounds/567945/",
+    "preview": "https://cdn.freesound.org/previews/567/567945_97550-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 16,
+    "scene": "Trovão perto (relâmpago)"
+  },
+  "thunder-close-2": {
+    "file": "thunder-close-2.mp3",
+    "title": "Closeup Thunder Strike 01",
+    "author": "loganzsound",
+    "source": "https://freesound.org/people/loganzsound/sounds/840628/",
+    "preview": "https://cdn.freesound.org/previews/840/840628_16682330-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 14,
+    "scene": "Trovão perto (relâmpago)"
+  },
+  "thunder-close-3": {
+    "file": "thunder-close-3.mp3",
+    "title": "Thunderclap",
+    "author": "Fission9",
+    "source": "https://freesound.org/people/Fission9/sounds/534023/",
+    "preview": "https://cdn.freesound.org/previews/534/534023_9395330-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 13,
+    "scene": "Trovão perto (relâmpago)"
+  },
+  "thunder-far-1": {
+    "file": "thunder-far-1.mp3",
+    "title": "Distant Thunder 4",
+    "author": "Fission9",
+    "source": "https://freesound.org/people/Fission9/sounds/581125/",
+    "preview": "https://cdn.freesound.org/previews/581/581125_9395330-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 20,
+    "scene": "Trovão distante"
+  },
+  "thunder-far-2": {
+    "file": "thunder-far-2.mp3",
+    "title": "thunder.rumble",
+    "author": "xUMR",
+    "source": "https://freesound.org/people/xUMR/sounds/486557/",
+    "preview": "https://cdn.freesound.org/previews/486/486557_5953161-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 20,
+    "scene": "Trovão distante"
+  },
+  "fire": {
+    "file": "fire.mp3",
+    "title": "Crackling fireplace",
+    "author": "nielstii",
+    "source": "https://freesound.org/people/nielstii/sounds/346321/",
+    "preview": "https://cdn.freesound.org/previews/346/346321_6290213-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Taverna (lareira)"
+  },
+  "creak-floor": {
+    "file": "creak-floor.mp3",
+    "title": "Creaking Wooden Floor",
+    "author": "DBlover",
+    "source": "https://freesound.org/people/DBlover/sounds/478667/",
+    "preview": "https://cdn.freesound.org/previews/478/478667_7846219-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 22,
+    "scene": "Taverna (madeira rangendo)"
+  },
+  "clink-1": {
+    "file": "clink-1.mp3",
+    "title": "Glass Toast (Clinking)",
+    "author": "Flip_Book",
+    "source": "https://freesound.org/people/Flip_Book/sounds/850373/",
+    "preview": "https://cdn.freesound.org/previews/850/850373_18700158-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 53,
+    "scene": "Taverna (brindes)"
+  },
+  "clink-2": {
+    "file": "clink-2.mp3",
+    "title": "Glass Toast (Clinking)",
+    "author": "Flip_Book",
+    "source": "https://freesound.org/people/Flip_Book/sounds/850374/",
+    "preview": "https://cdn.freesound.org/previews/850/850374_18700158-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 53,
+    "scene": "Taverna (brindes)"
+  },
+  "clink-3": {
+    "file": "clink-3.mp3",
+    "title": "Glass Clink",
+    "author": "Dentrabert",
+    "source": "https://freesound.org/people/Dentrabert/sounds/673315/",
+    "preview": "https://cdn.freesound.org/previews/673/673315_14265036-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 2,
+    "scene": "Taverna (brindes)"
+  },
+  "mugs": {
+    "file": "mugs.mp3",
+    "title": "beer mugs",
+    "author": "daddy_z",
+    "source": "https://freesound.org/people/daddy_z/sounds/635375/",
+    "preview": "https://cdn.freesound.org/previews/635/635375_2345688-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 26,
+    "scene": "Taverna (canecas)"
+  },
+  "pints": {
+    "file": "pints.mp3",
+    "title": "Pint Glasses Full Clinking",
+    "author": "PlumForestPodcast",
+    "source": "https://freesound.org/people/PlumForestPodcast/sounds/530228/",
+    "preview": "https://cdn.freesound.org/previews/530/530228_9506552-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 32,
+    "scene": "Taverna (copos)"
+  },
+  "crowd-1": {
+    "file": "crowd-1.mp3",
+    "title": "background_chatter_tavern",
+    "author": "dazzamoo",
+    "source": "https://freesound.org/people/dazzamoo/sounds/651364/",
+    "preview": "https://cdn.freesound.org/previews/651/651364_4219647-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Taverna: camada Vozes"
+  },
+  "crowd-2": {
+    "file": "crowd-2.mp3",
+    "title": "Small_Town_Bar_004",
+    "author": "conleec",
+    "source": "https://freesound.org/people/conleec/sounds/212096/",
+    "preview": "https://cdn.freesound.org/previews/212/212096_221578-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Taverna: camada Vozes"
+  },
+  "crowd-3": {
+    "file": "crowd-3.mp3",
+    "title": "crowd int walla small restaurant",
+    "author": "kyles",
+    "source": "https://freesound.org/people/kyles/sounds/453948/",
+    "preview": "https://cdn.freesound.org/previews/453/453948_612689-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Taverna: camada Vozes"
+  },
+  "laugh-1": {
+    "file": "laugh-1.mp3",
+    "title": "live audience comedy show genuine laughter",
+    "author": "HowardV",
+    "source": "https://freesound.org/people/HowardV/sounds/581528/",
+    "preview": "https://cdn.freesound.org/previews/581/581528_1654262-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 16,
+    "scene": "Taverna: camada Vozes"
+  },
+  "laugh-2": {
+    "file": "laugh-2.mp3",
+    "title": "Short Laughter Unisex",
+    "author": "zoway.sound",
+    "source": "https://freesound.org/people/zoway.sound/sounds/875593/",
+    "preview": "https://cdn.freesound.org/previews/875/875593_18127138-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 2,
+    "scene": "Taverna: camada Vozes"
+  },
+  "chair-1": {
+    "file": "chair-1.mp3",
+    "title": "Wooden chair, slide scrape on wood floor",
+    "author": "SpliceSound",
+    "source": "https://freesound.org/people/SpliceSound/sounds/188204/",
+    "preview": "https://cdn.freesound.org/previews/188/188204_1480854-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 27,
+    "scene": "Taverna: camada Vozes"
+  },
+  "chair-2": {
+    "file": "chair-2.mp3",
+    "title": "chair",
+    "author": "moxobna",
+    "source": "https://freesound.org/people/moxobna/sounds/35033/",
+    "preview": "https://cdn.freesound.org/previews/35/35033_43834-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 53,
+    "scene": "Taverna: camada Vozes"
+  },
+  "drip": {
+    "file": "drip.mp3",
+    "title": "A cave in Laos 2",
+    "author": "barryshamir",
+    "source": "https://freesound.org/people/barryshamir/sounds/876690/",
+    "preview": "https://cdn.freesound.org/previews/876/876690_14047045-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Masmorra (gotas)"
+  },
+  "drip-one": {
+    "file": "drip-one.mp3",
+    "title": "Water_Spashing_One_Shot",
+    "author": "IPaddeh",
+    "source": "https://freesound.org/people/IPaddeh/sounds/422872/",
+    "preview": "https://cdn.freesound.org/previews/422/422872_6613468-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 6,
+    "scene": "Masmorra (gotas)"
+  },
+  "cave-wind": {
+    "file": "cave-wind.mp3",
+    "title": "mystic wind howling (cortado em 1:00)",
+    "author": "launemax",
+    "source": "https://freesound.org/people/launemax/sounds/250036/",
+    "preview": "https://cdn.freesound.org/previews/250/250036_389377-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Masmorra (vento baixo)"
+  },
+  "chains-1": {
+    "file": "chains-1.mp3",
+    "title": "chains rattling",
+    "author": "simosco",
+    "source": "https://freesound.org/people/simosco/sounds/235534/",
+    "preview": "https://cdn.freesound.org/previews/235/235534_4258636-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 22,
+    "scene": "Masmorra (correntes)"
+  },
+  "chains-2": {
+    "file": "chains-2.mp3",
+    "title": "Chain Rattling - 1",
+    "author": "Roxis_Boy",
+    "source": "https://freesound.org/people/Roxis_Boy/sounds/401622/",
+    "preview": "https://cdn.freesound.org/previews/401/401622_7516983-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 10,
+    "scene": "Masmorra (correntes)"
+  },
+  "growl-1": {
+    "file": "growl-1.mp3",
+    "title": "Low dog growl",
+    "author": "randbsoundbites",
+    "source": "https://freesound.org/people/randbsoundbites/sounds/829986/",
+    "preview": "https://cdn.freesound.org/previews/829/829986_16968183-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 1,
+    "scene": "Masmorra: camada Criaturas"
+  },
+  "growl-2": {
+    "file": "growl-2.mp3",
+    "title": "large_animal_groan_growl",
+    "author": "Vaporpup",
+    "source": "https://freesound.org/people/Vaporpup/sounds/571386/",
+    "preview": "https://cdn.freesound.org/previews/571/571386_11058236-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 4,
+    "scene": "Masmorra: camada Criaturas"
+  },
+  "run-1": {
+    "file": "run-1.mp3",
+    "title": "Running_Footsteps",
+    "author": "Nitromonkey101",
+    "source": "https://freesound.org/people/Nitromonkey101/sounds/689180/",
+    "preview": "https://cdn.freesound.org/previews/689/689180_14915520-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 17,
+    "scene": "Masmorra: camada Criaturas"
+  },
+  "run-2": {
+    "file": "run-2.mp3",
+    "title": "SFX_Steps_Gravel_Run",
+    "author": "GiocoSound",
+    "source": "https://freesound.org/people/GiocoSound/sounds/401346/",
+    "preview": "https://cdn.freesound.org/previews/401/401346_5820033-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 10,
+    "scene": "Masmorra: camada Criaturas"
+  },
+  "murmur-far": {
+    "file": "murmur-far.mp3",
+    "title": "geroezemoes (conversa ao longe, sem palavras)",
+    "author": "gecop",
+    "source": "https://freesound.org/people/gecop/sounds/640254/",
+    "preview": "https://cdn.freesound.org/previews/640/640254_3562198-hq.mp3",
+    "license": "CC0 1.0",
+    "duration_s": 60,
+    "scene": "Masmorra: camada Criaturas"
+  }
+}

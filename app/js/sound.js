@@ -43,6 +43,7 @@ export const SOUNDS = {
   swamp: 'Pântano', battle: 'Batalha', arcane: 'Magia', necro: 'Necromancia', dragon: 'Covil do dragão',
   ice: 'Caverna de gelo', temple: 'Templo', hell: 'Inferno', nightroad: 'Noite na estrada',
   hearth: 'Lareira', bowls: 'Tigelas tibetanas',
+  tavern_voices: 'Taverna: vozes', dungeon_creatures: 'Masmorra: criaturas',
 };
 
 /**
@@ -60,14 +61,44 @@ const LEVEL = { battle: 0.45, hell: 0.6, swamp: 1.6, woodland: 1.4, nightroad: 1
  * e recarregue. O que estiver salvo vence o valor daqui.
  */
 export const MIX = {
-  rain: { body: 1, drizzle: 1, drops: 1, leaves: 1, rumble: 1 },
-  wind: { breeze: 1, gusts: 1, howl: 1 },
-  thunder: { level: 1 },
-  tavern: { crowd: 1, laughs: 1 },
+  rain: { rec: 1, synth: 0.15, body: 1, drizzle: 1, drops: 1, leaves: 1, rumble: 1 }, // rec = gravação; synth = quanto da síntese fica por baixo dela
+  wind: { rec: 1, breeze: 1, gusts: 1, howl: 1 },
+  thunder: { level: 1, rec: 1 },
+  tavern: { fire: 1, synthfire: 0.25, lute: 1, clinks: 1, bells: 1, creaks: 1, synthcreaks: 1, mugdrop: 1, steps: 1, crowd: 1, laughs: 1, chairs: 1 }, // crowd/laughs/chairs = camada Vozes
+  dungeon: { drips: 1, synthdrips: 0.25, wind: 1, drone: 1, chains: 1, synthchains: 1, door: 1, echosteps: 1, growls: 1, run: 1, murmurs: 1 }, // growls/run/murmurs = camada Criaturas
 };
+// Sons antigos (sintetizados) que agora têm versão gravada: continuam no painel, mas começam desligados
+const MIX_OFF_DEFAULT = new Set(['tavern.bells', 'tavern.synthcreaks', 'dungeon.synthchains']);
+
+/**
+ * PAINEL DE SOM: o que aparece na tela para cada camada, na ordem. Cada item
+ * tem liga/desliga e volume (0 a 200%). O que você muda fica salvo neste
+ * navegador ('sound-mix') e vence o valor do MIX.
+ */
+export const PANEL = {
+  rain: [['rain', 'rec', '🌧️ Chuva gravada'], ['rain', 'synth', '🌫️ Chuva sintetizada (por baixo)'], ['rain', 'drops', '💧 Gotas em poça e telhado'], ['rain', 'leaves', '🍃 Gotas pesadas em folhas'], ['rain', 'rumble', '〰️ Ronco distante']],
+  heavyrain: [['rain', 'rec', '🌧️ Chuva forte gravada'], ['rain', 'synth', '🌫️ Chuva sintetizada (por baixo)'], ['rain', 'drops', '💧 Gotas em poça e telhado'], ['rain', 'leaves', '🍃 Gotas pesadas em folhas'], ['rain', 'rumble', '〰️ Ronco distante'], ['thunder', 'rec', '⚡ Trovão gravado'], ['thunder', 'level', '⚡ Trovão sintetizado']],
+  wind: [['wind', 'rec', '🌬️ Uivo gravado'], ['wind', 'breeze', '🍃 Brisa'], ['wind', 'gusts', '💨 Rajadas'], ['wind', 'howl', '🎐 Assobio das rajadas']],
+  tavern: [['tavern', 'fire', '🔥 Lareira gravada'], ['tavern', 'synthfire', '🔥 Fogo sintetizado'], ['tavern', 'lute', '🪕 Alaúde'], ['tavern', 'clinks', '🍻 Copos e canecas (gravados)'], ['tavern', 'bells', '🔔 Canecas sintetizadas'], ['tavern', 'creaks', '🪵 Madeira rangendo (gravada)'], ['tavern', 'synthcreaks', '🪵 Rangido sintetizado'], ['tavern', 'mugdrop', '🍺 Caneca batendo na mesa'], ['tavern', 'steps', '👣 Passos no assoalho']],
+  tavern_voices: [['tavern', 'crowd', '🗣️ Burburinho'], ['tavern', 'laughs', '😂 Risadas'], ['tavern', 'chairs', '🪑 Cadeiras arrastando']],
+  dungeon: [['dungeon', 'drips', '💧 Gotas gravadas'], ['dungeon', 'synthdrips', '💧 Gotas sintetizadas'], ['dungeon', 'wind', '🌬️ Vento baixo'], ['dungeon', 'drone', '〰️ Zumbido grave'], ['dungeon', 'chains', '⛓️ Correntes (gravadas)'], ['dungeon', 'synthchains', '⛓️ Correntes sintetizadas'], ['dungeon', 'door', '🚪 Porta rangendo'], ['dungeon', 'echosteps', '👣 Passos ecoando']],
+  dungeon_creatures: [['dungeon', 'growls', '🐺 Rosnados'], ['dungeon', 'run', '🏃 Passos correndo'], ['dungeon', 'murmurs', '👥 Murmúrios ao longe']],
+};
+
 let MIX_SAVED = {};
 try { MIX_SAVED = JSON.parse(localStorage.getItem('sound-mix') || '{}'); } catch { /* ignora */ }
-const mix = (group, key) => MIX_SAVED[group]?.[key] ?? MIX[group]?.[key] ?? 1;
+/** Liga/desliga e volume salvos de um item do painel. */
+export function mixGet(group, key) {
+  const s = MIX_SAVED[group]?.[key];
+  const on = typeof s === 'object' ? s.on : !MIX_OFF_DEFAULT.has(`${group}.${key}`);
+  const vol = typeof s === 'object' ? s.vol : (typeof s === 'number' ? s : MIX[group]?.[key] ?? 1);
+  return { on, vol, def: MIX[group]?.[key] ?? 1 };
+}
+export function mixSet(group, key, { on, vol }) {
+  (MIX_SAVED[group] ??= {})[key] = { on, vol };
+  localStorage.setItem('sound-mix', JSON.stringify(MIX_SAVED));
+}
+const mix = (group, key) => { const m = mixGet(group, key); return m.on ? m.vol : 0; };
 
 /**
  * MEDIDOR DE ENERGIA (o som comandando o brilho)
@@ -79,6 +110,46 @@ const mix = (group, key) => MIX_SAVED[group]?.[key] ?? MIX[group]?.[key] ?? 1;
 const ATTACK_MS = 30;
 const RELEASE_MS = 700;
 const PEAK_MEMORY_MS = 120000; // referência de "volume máximo" lembra ~2 min
+
+/** Prepara uma gravação: corta silêncio, normaliza volume e calcula o envelope (ver sampleBuf). */
+const TARGET_RMS = 0.15;
+const ENV_STEP = 0.02; // s
+export function prepareSample(ac, b) {
+  const sr = b.sampleRate; const step = Math.round(sr * ENV_STEP);
+  const chans = [...Array(b.numberOfChannels)].map((_, c) => b.getChannelData(c));
+  const frames = Math.floor(b.length / step);
+  const rms = new Float32Array(frames);
+  let peak = 0;
+  for (let f = 0; f < frames; f++) {
+    let s = 0;
+    for (const d of chans) for (let i = f * step; i < (f + 1) * step; i++) { s += d[i] * d[i]; peak = Math.max(peak, Math.abs(d[i])); }
+    rms[f] = Math.sqrt(s / (step * chans.length));
+  }
+  const loud = Math.max(...rms, 1e-6);
+  // silêncio = abaixo de -45 dB do trecho mais alto
+  let a = 0; let z = frames - 1;
+  while (a < z && rms[a] < loud * 0.0056) a++;
+  while (z > a && rms[z] < loud * 0.0056) z--;
+  const act = [...rms.slice(a, z + 1)].filter((v) => v > loud * 0.1);
+  const actRms = Math.sqrt(act.reduce((s, v) => s + v * v, 0) / Math.max(1, act.length)) || loud;
+  const gain = Math.min(TARGET_RMS / actRms, 0.95 / Math.max(peak, 1e-6));
+  const len = (z - a + 1) * step;
+  const out = ac.createBuffer(b.numberOfChannels, len, sr);
+  const fade = Math.min(len >> 1, Math.round(sr * 0.01)); // 10 ms nas pontas: sem estalo no corte
+  chans.forEach((d, c) => {
+    const o = out.getChannelData(c);
+    for (let i = 0; i < len; i++) o[i] = d[a * step + i] * gain * Math.min(1, i / fade, (len - 1 - i) / fade);
+  });
+  const env = rms.slice(a, z + 1).map((v) => v * gain);
+  // ATAQUES (onde um som começa: um brinde, um passo, um rosnado). Servem para
+  // tocar só um pedaço de um arquivo que tem vários sons seguidos.
+  const onsets = [];
+  for (let f = 3; f < env.length - 5; f++) {
+    const before = (env[f - 1] + env[f - 2] + env[f - 3]) / 3;
+    if (env[f] > before * 3 && env[f] > TARGET_RMS * 0.3 && (!onsets.length || f - onsets.at(-1) / ENV_STEP > 15)) onsets.push(f * ENV_STEP);
+  }
+  return { buf: out, env, onsets };
+}
 
 /** Distorção (WaveShaper): "raspa" a voz, deixando rouca/monstruosa. */
 function distortionCurve(amount) {
@@ -122,6 +193,10 @@ export class SoundEngine {
     // o trovão tem barramento próprio: o clarão segue SÓ o trovão
     this.thunderBus = ac.createGain();
     this.thunderBus.connect(this.master);
+    // trovão gravado: fora do medidor ao vivo; a luz usa o envelope calculado (sabe o futuro)
+    this.thunderRecBus = ac.createGain();
+    this.thunderRecBus.connect(this.master);
+    this.thunderEnvs = [];
     // reverberação gerada: ruído estéreo com decaimento exponencial (~3 s)
     this.reverb = ac.createConvolver();
     this.reverb.buffer = this.impulse(3.2, 2.6);
@@ -160,7 +235,17 @@ export class SoundEngine {
     // trovão: aqui o volume absoluto importa (trovão longe = clarão fraco)
     const th = this.rms(this.anThunder);
     this.thEnv += (th - this.thEnv) * (1 - Math.exp(-dt / (th > this.thEnv ? 20 : 250)));
-    this.thunderLevel = Math.min(1, this.thEnv / 0.65); // 0,65 = trovão bem em cima de você
+    // trovão gravado: lê o envelope lightDelay ms À FRENTE, para a luz chegar junto com o som
+    const lat = this.ac.outputLatency || this.ac.baseLatency || 0;
+    const ahead = this.ac.currentTime + this.lightDelay / 1000 - lat;
+    let rec = 0;
+    this.thunderEnvs = this.thunderEnvs.filter((x) => {
+      const i = Math.floor(((ahead - x.t0) * x.rate) / ENV_STEP);
+      if (i >= x.env.length) return false;
+      if (i >= 0) rec = Math.max(rec, (x.env[i] * x.vol) / TARGET_RMS);
+      return true;
+    });
+    this.thunderLevel = Math.min(1, Math.max(this.thEnv / 0.65, rec)); // 0,65 = trovão sintetizado bem em cima de você
     // eventos de luz: saem lightDelay ms ANTES do som, para chegarem juntos
     const q = this.lightQueue;
     while (q.length && q[0].at - this.lightDelay <= now) this.onLight?.(q.shift().ev);
@@ -259,42 +344,99 @@ export class SoundEngine {
   /** Registra uma tarefa agendada da camada em construção. */
   task(fn) { this.build.tasks.push({ fn, next: this.ac.currentTime }); }
 
-  /** Gravação real (pasta sounds/, ver README): baixa e decodifica uma vez só. */
-  sampleBuf(file) {
+  /* ================= gravações reais (sounds/, lista em sounds/sounds.json) ================= */
+
+  /**
+   * Baixa e prepara uma gravação UMA vez (só quando a cena que usa abre):
+   *  - corta o silêncio do começo e do fim;
+   *  - normaliza: todas ficam com o mesmo volume "ativo" (RMS das partes com
+   *    som), sem deixar o pico passar de ~0,95;
+   *  - calcula o ENVELOPE (volume a cada 20 ms), para a luz poder seguir o som
+   *    sabendo o futuro (e descontar o atraso do Bluetooth).
+   * Se o arquivo faltar ou falhar, `buf` fica null e quem chamou segue com a síntese.
+   */
+  sampleBuf(key) {
     this.samples ??= new Map();
-    if (!this.samples.has(file)) {
-      const entry = { buf: null };
-      entry.ready = fetch(`sounds/${file}`).then((r) => r.arrayBuffer()).then((a) => this.ac.decodeAudioData(a))
-        .then((b) => { entry.buf = b; }).catch(() => {}); // sem o arquivo: a cena segue só com síntese
-      this.samples.set(file, entry);
-    }
-    return this.samples.get(file);
+    if (this.samples.has(key)) return this.samples.get(key);
+    const entry = { buf: null, env: null };
+    this.manifest ??= fetch('sounds/sounds.json').then((r) => r.json()).catch(() => ({}));
+    entry.ready = this.manifest
+      .then((m) => fetch(`sounds/${m[key]?.file ?? `${key}.mp3`}`))
+      .then((r) => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+      .then((a) => this.ac.decodeAudioData(a))
+      .then((b) => Object.assign(entry, prepareSample(this.ac, b)))
+      .catch(() => {});
+    this.samples.set(key, entry);
+    return entry;
   }
 
-  /** Toca uma gravação em loop (começando num ponto sorteado) assim que ela carregar. */
-  sampleLoop(dest, file, vol = 1, rate = 1) {
-    const nodes = this.build.nodes;
-    const e = this.sampleBuf(file);
-    e.ready.then(() => {
-      if (!e.buf || nodes.dead) return;
+  /**
+   * Base contínua com uma gravação: trechos sorteados de 20-40 s que se
+   * cruzam em 2,5 s. Não tem "emenda de loop" e nunca repete na mesma ordem.
+   * onReady() avisa quando a gravação entrou (para baixar a síntese de reserva).
+   */
+  sampleBed(dest, keys, vol = 1, onReady = null) {
+    const list = [].concat(keys).map((k) => this.sampleBuf(k));
+    const XF = 2.5;
+    let started = false;
+    this.task((t) => {
+      const ready = list.filter((e) => e.buf);
+      if (!ready.length) return t + 0.5; // ainda baixando: tenta de novo
+      const e = pick(ready);
+      const d = e.buf.duration;
+      const len = Math.min(d - 0.1, rand(20, 40));
+      const off = rand(0, Math.max(0, d - len));
       const s = this.ac.createBufferSource();
-      s.buffer = e.buf; s.loop = true; s.playbackRate.value = rate;
+      s.buffer = e.buf;
+      s.playbackRate.value = rand(0.97, 1.03);
       const g = this.amp(0);
-      g.gain.setTargetAtTime(vol, this.ac.currentTime, 1.5); // entra suave
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(vol, t + XF);
+      g.gain.setValueAtTime(vol, t + len - XF);
+      g.gain.linearRampToValueAtTime(0, t + len);
       s.connect(g).connect(dest);
-      s.start(this.ac.currentTime, rand(0, e.buf.duration));
-      nodes.push(s);
+      s.start(t, off, len);
+      if (!started) { started = true; onReady?.(t); }
+      return t + len - XF;
     });
   }
 
-  /** Toca uma gravação uma vez no instante t (se já carregou). */
-  sampleOnce(dest, file, t, vol = 1, rate = 1) {
-    const e = this.sampleBuf(file);
-    if (!e.buf) return;
+  /**
+   * Toca SÓ UM PEDAÇO de uma gravação, começando num ataque sorteado (um
+   * brinde de um arquivo com vários brindes, um passo, um rosnado). Até
+   * `max` s, com fade no fim. Devolve a duração tocada (0 = não carregou).
+   */
+  slice(dest, keys, t, { max = 1.5, vol = 1, rate = 1, light = null } = {}) {
+    const e = this.sampleBuf(pick([].concat(keys)));
+    if (!e.buf) return 0;
+    const at = e.onsets.length ? pick(e.onsets) : rand(0, Math.max(0, e.buf.duration - max));
+    const off = Math.max(0, at - 0.01);
+    const len = Math.min(max, e.buf.duration - off);
+    const s = this.ac.createBufferSource();
+    s.buffer = e.buf; s.playbackRate.value = rate;
+    const g = this.amp(0);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.setValueAtTime(vol, t + len * 0.7 / rate);
+    g.gain.linearRampToValueAtTime(0, t + len / rate);
+    s.connect(g).connect(dest);
+    s.start(t, off, len + 0.05);
+    if (light) this.emitLight(t, { ...light, dur: len / rate });
+    return len / rate;
+  }
+
+  /**
+   * Toca uma gravação uma vez no instante t (se já carregou). Devolve a
+   * duração tocada (ou 0). `light` = evento mandado à luz no MESMO instante.
+   */
+  sampleOnce(dest, key, t, { vol = 1, rate = 1, light = null } = {}) {
+    const e = this.sampleBuf(key);
+    if (!e.buf) return 0;
     const s = this.ac.createBufferSource();
     s.buffer = e.buf; s.playbackRate.value = rate;
     s.connect(this.amp(vol)).connect(dest);
     s.start(t);
+    if (light) this.emitLight(t, light);
+    return e.buf.duration / rate;
   }
 
   setVolume(v) {
@@ -341,6 +483,13 @@ export class SoundEngine {
   }
 
   stopAll() { this.play([]); }
+
+  /** Painel de som mudou: remonta as camadas tocando (troca com fade de ~1 s). */
+  remix() {
+    const names = this.playing;
+    this.play([]);
+    this.play(names);
+  }
 
   get playing() { return [...this.layers.keys()]; }
 
@@ -457,21 +606,29 @@ export class SoundEngine {
    * devagar (40 a 120 s), como chuva de verdade. É isso que tira a sensação
    * de "loop": a chuva muda de caráter ao longo dos minutos.
    */
-  rainCore(bus, { level = 1, bright = 3000, density = 1, plips = true, dark = 0.6, rumble = 0.4 } = {}) {
+  rainCore(bus, { level = 1, bright = 3000, density = 1, plips = true, dark = 0.6, rumble = 0.4, rec = null } = {}) {
     const m = (k) => mix('rain', k) * level;
     const front = this.amp(0.8);
     front.connect(bus);
     this.wander(front.gain, 0.55, 1, 40, 120);
+    // GRAVAÇÃO REAL como base; a chuva sintetizada (corpo + garoa) fica de
+    // reserva: toca até a gravação carregar e depois baixa para só um fundo
+    const synth = this.amp(1);
+    synth.connect(front);
+    if (rec && m('rec') > 0) {
+      this.sampleBed(this.place(front, 0, 0.08), rec, 1.1 * m('rec'),
+        (t) => synth.gain.setTargetAtTime(mix('rain', 'synth'), t, 1.5));
+    }
 
     // body
     const body = this.noise('brown');
     const bl = this.filt('lowpass', 700);
     const bg = this.amp(0.35 * m('body'));
-    body.connect(bl).connect(bg).connect(this.place(front, 0, 0.15));
+    body.connect(bl).connect(bg).connect(this.place(synth, 0, 0.15));
     const bed = this.noise('pink');
     const bp = this.filt('bandpass', 900, 0.6);
     const g = this.amp(0.18 * m('body'));
-    bed.connect(bp).connect(g).connect(this.place(front, 0, 0.15));
+    bed.connect(bp).connect(g).connect(this.place(synth, 0, 0.15));
     this.wander(g.gain, 0.16 * m('body'), 0.2 * m('body'), 20, 40); // corpo estável: oscilar rápido soa como água correndo
     this.wander(bg.gain, 0.3 * m('body'), 0.38 * m('body'), 20, 40);
 
@@ -479,7 +636,7 @@ export class SoundEngine {
     const tex = this.rainTexture(12, 900 * density, dark);
     const tl = this.filt('lowpass', bright);
     const tg = this.amp(1.1 * m('drizzle'));
-    tl.connect(tg).connect(this.place(front, 0, 0.2));
+    tl.connect(tg).connect(this.place(synth, 0, 0.2));
     for (const rate of [1, 0.97, 1.035]) {
       const src = this.ac.createBufferSource();
       src.buffer = tex; src.loop = true;
@@ -496,7 +653,7 @@ export class SoundEngine {
       const r = this.noise('brown');
       const rl = this.filt('lowpass', 140);
       const rg = this.amp(0);
-      r.connect(rl).connect(rg).connect(this.place(front, 0, 0.6));
+      r.connect(rl).connect(rg).connect(this.place(synth, 0, 0.6));
       this.wander(rg.gain, 0.05 * rumble * m('rumble'), 0.35 * rumble * m('rumble'), 6, 18);
     }
 
@@ -531,10 +688,12 @@ export class SoundEngine {
     return front;
   }
 
-  make_rain(bus) { this.rainCore(bus); }
+  make_rain(bus) { this.rainCore(bus, { rec: ['rain-soft', 'rain-woods'] }); }
 
   make_heavyrain(bus) {
-    this.rainCore(bus, { level: 1.4, bright: 4000, density: 2.2, dark: 0.5, rumble: 1 });
+    this.rainCore(bus, { level: 1.4, bright: 4000, density: 2.2, dark: 0.5, rumble: 1, rec: 'rain-heavy' });
+    // já deixa os trovões gravados baixando, para o 1º raio não sair sintetizado
+    for (const k of ['thunder-close-1', 'thunder-close-2', 'thunder-close-3', 'thunder-far-1', 'thunder-far-2']) this.sampleBuf(k);
     const body = this.noise('brown'); // o "peso" da chuva forte no chão
     const lp = this.filt('lowpass', 500);
     const g = this.amp(0.3);
@@ -561,6 +720,11 @@ export class SoundEngine {
    */
   make_wind(bus, level = 1) {
     const l = (k) => level * mix('wind', k);
+    // uivo GRAVADO por baixo das rajadas sintetizadas (que continuam: elas é que passam pelo estéreo)
+    const howl = this.amp(0);
+    howl.connect(this.place(bus, 0, 0.3));
+    this.wander(howl.gain, 0.25 * l('rec'), 0.6 * l('rec'), 6, 15);
+    this.sampleBed(howl, 'wind-howl', 1);
     for (const pan of [-0.6, 0.6]) { // brisa
       const s = this.noise(pan < 0 ? 'brown' : 'pink');
       const bp = this.filt('bandpass', 400, 0.9);
@@ -905,47 +1069,80 @@ export class SoundEngine {
 
   /* ================= ambientes de RPG (cada um com sua "assinatura") ================= */
 
-  /** Taverna: lareira abafada, alaúde ao fundo, canecas, mesas, madeira e passos. */
+  /** Começa a baixar as gravações da cena já ao abrir (o 1º evento não sai sintetizado). */
+  preload(keys) { keys.forEach((k) => this.sampleBuf(k)); }
+
+  /** Intervalo entre eventos, ajustado pela intensidade (Baixa 0,5 · Média 1 · Alta 1,8). */
+  gap(min, max) { return rand(min, max) / (this.intensity ?? 1); }
+
+  /**
+   * TAVERNA, base (sempre): lareira de verdade, madeira rangendo, copos e
+   * canecas tilintando (gravados, cada brinde um pedaço diferente, com tom e
+   * hora sorteados) e o alaúde. Cada brinde manda uma faísca quente para a luz.
+   * Se as gravações não carregarem, os sons sintetizados de antes tocam no lugar.
+   */
   make_tavern(bus) {
-    const room = this.filt('lowpass', 2500); room.connect(bus); // som "de dentro de casa"
-    const fireBus = this.amp(0.5); fireBus.connect(room);
-    this.make_fire(fireBus);
-    // multidão de verdade (gravações CC0): duas bases de tamanhos diferentes,
-    // então as emendas dos loops nunca coincidem; risadas soltas pela sala
-    const crowd = this.place(room, 0, 0.35);
-    this.sampleLoop(crowd, 'taverna-1.mp3', 0.45 * mix('tavern', 'crowd'));
-    this.sampleLoop(crowd, 'taverna-2.mp3', 0.35 * mix('tavern', 'crowd'));
-    this.sampleBuf('risadas-1.mp3'); this.sampleBuf('risada-2.mp3'); // já deixa carregando
-    this.task((t) => {
-      if (t > this.ac.currentTime + 0.5) {
-        this.sampleOnce(this.place(room, rand(-0.8, 0.8), 0.4), pick(['risadas-1.mp3', 'risada-2.mp3']), t, rand(0.25, 0.5) * mix('tavern', 'laughs'), rand(0.92, 1.08));
-      }
-      return t + rand(8, 25);
-    });
+    this.preload(['fire', 'creak-floor', 'clink-1', 'clink-2', 'clink-3', 'mugs', 'pints']);
+    const room = this.filt('lowpass', 6000); room.connect(bus); // som "de dentro de casa"
+    const fireSynth = this.amp(2 * mix('tavern', 'synthfire')); fireSynth.connect(room); // 0,25 -> 0,5: o fogo de antes
+    this.make_fire(fireSynth);
+    if (mix('tavern', 'fire') > 0) {
+      this.sampleBed(this.place(room, rand(-0.3, 0.3), 0.15), 'fire', 0.55 * mix('tavern', 'fire'),
+        (t) => fireSynth.gain.setTargetAtTime(0.5 * mix('tavern', 'synthfire'), t, 1.5)); // fogo gravado entrou: a síntese vira só um fundo
+    }
     const lute = this.place(bus, rand(-0.5, -0.2), 0.45);
+    const luteGain = mix('tavern', 'lute');
     const S = SoundEngine.SCALE;
-    this.task((t) => { // frases de alaúde: notas vizinhas na escala, ritmo folk
+    if (luteGain > 0) this.task((t) => { // frases de alaúde: notas vizinhas na escala, ritmo folk
       let i = Math.floor(rand(3, 8)); let tt = t;
       const n = Math.floor(rand(8, 16));
       for (let k = 0; k < n; k++) {
         i = Math.max(0, Math.min(S.length - 1, i + pick([-2, -1, -1, 1, 1, 2, 0])));
-        this.pluck(lute, tt, S[i], 0.22);
-        if (k % 4 === 0) this.pluck(lute, tt, S[Math.max(0, i - 4)] / 2, 0.15); // nota grave de apoio
+        this.pluck(lute, tt, S[i], 0.22 * luteGain);
+        if (k % 4 === 0) this.pluck(lute, tt, S[Math.max(0, i - 4)] / 2, 0.15 * luteGain); // nota grave de apoio
         tt += pick([0.25, 0.25, 0.5, 0.125, 0.375]);
       }
       return tt + rand(2, 6);
     });
     const spots = [-0.8, -0.3, 0.2, 0.7].map((p) => this.place(room, p, 0.3));
-    this.task((t) => { // brinde: 2 a 4 canecas tilintando
+    this.task((t) => { // brinde: copos, taças e canecas, cada vez um diferente
       const d = pick(spots);
-      for (let k = 0, n = Math.floor(rand(2, 5)); k < n; k++) this.bell(d, t + k * rand(0.03, 0.09), { f: rand(2200, 3800), dur: 0.35, vol: 0.06, partials: [[1, 1], [2.4, 0.4], [3.9, 0.2]] });
-      return t + rand(5, 12);
+      const played = mix('tavern', 'clinks') > 0 && this.slice(d, ['clink-1', 'clink-2', 'clink-3', 'mugs', 'pints'], t, {
+        max: rand(0.6, 1.4), vol: rand(0.25, 0.5) * mix('tavern', 'clinks'), rate: rand(0.9, 1.12), light: { type: 'clink' }, // faísca quente na fita
+      });
+      // canecas sintetizadas: se ligadas no painel, ou de reserva se a gravação não carregou
+      const bells = mix('tavern', 'bells') || (!played && mix('tavern', 'clinks'));
+      if (bells && !(played && !mix('tavern', 'bells'))) for (let k = 0, n = Math.floor(rand(2, 5)); k < n; k++) this.bell(d, t + k * rand(0.03, 0.09), { f: rand(2200, 3800), dur: 0.35, vol: 0.06 * bells, partials: [[1, 1], [2.4, 0.4], [3.9, 0.2]] });
+      return t + this.gap(3, 10);
     });
-    this.task((t) => { this.drum(pick(spots), t, { f: rand(140, 220), vol: 0.25, len: 0.12 }); return t + rand(2, 7); }); // caneca na mesa
-    this.task((t) => { this.creak(pick(spots), t, { dur: rand(0.4, 1), f: rand(600, 1100), vol: 0.12 }); return t + rand(6, 15); });
-    this.task((t) => { this.steps(pick(spots), t, { n: Math.floor(rand(3, 7)), gap: rand(0.4, 0.55), f: 260, vol: 0.3 }); return t + rand(8, 18); });
+    this.task((t) => { // madeira rangendo (assoalho, banco)
+      const played = mix('tavern', 'creaks') > 0 && this.slice(pick(spots), 'creak-floor', t, { max: rand(0.8, 2), vol: rand(0.2, 0.4) * mix('tavern', 'creaks'), rate: rand(0.9, 1.1) });
+      const syn = mix('tavern', 'synthcreaks') || (!played && mix('tavern', 'creaks'));
+      if (syn) this.creak(pick(spots), t + (played ? rand(1, 3) : 0), { dur: rand(0.4, 1), f: rand(600, 1100), vol: 0.12 * syn });
+      return t + this.gap(5, 14);
+    });
+    if (mix('tavern', 'mugdrop')) this.task((t) => { this.drum(pick(spots), t, { f: rand(140, 220), vol: 0.2 * mix('tavern', 'mugdrop'), len: 0.12 }); return t + this.gap(3, 9); }); // caneca pousando na mesa
+    if (mix('tavern', 'steps')) this.task((t) => { this.steps(pick(spots), t, { n: Math.floor(rand(3, 7)), gap: rand(0.4, 0.55), f: 260, vol: 0.3 * mix('tavern', 'steps') }); return t + this.gap(8, 18); });
   }
 
+  /**
+   * TAVERNA, camada "Vozes" (opcional, desligada por padrão): burburinho de
+   * gente de verdade, risadas ao longe e cadeiras arrastando. O burburinho
+   * só mexe na energia (brilho geral), sem piscadas próprias.
+   */
+  make_tavern_voices(bus) {
+    this.preload(['laugh-1', 'laugh-2', 'chair-1', 'chair-2']);
+    const room = this.filt('lowpass', 5000); room.connect(bus);
+    this.sampleBed(this.place(room, 0, 0.35), ['crowd-1', 'crowd-2', 'crowd-3'], 0.5 * mix('tavern', 'crowd'));
+    this.task((t) => {
+      if (t > this.ac.currentTime + 0.5) this.slice(this.place(room, rand(-0.8, 0.8), 0.5), ['laugh-1', 'laugh-2'], t, { max: rand(1.5, 4), vol: rand(0.2, 0.4) * mix('tavern', 'laughs'), rate: rand(0.95, 1.05) });
+      return t + this.gap(8, 25);
+    });
+    this.task((t) => {
+      if (t > this.ac.currentTime + 0.5) this.slice(this.place(room, rand(-0.9, 0.9), 0.3), ['chair-1', 'chair-2'], t, { max: rand(0.6, 1.5), vol: rand(0.2, 0.35) * mix('tavern', 'chairs'), rate: rand(0.9, 1.1) });
+      return t + this.gap(10, 30);
+    });
+  }
   /** Acampamento: fogueira ao ar livre, grilos, coruja e brisa. */
   make_camp(bus) {
     this.make_fire(bus);
@@ -961,20 +1158,96 @@ export class SoundEngine {
     this.task((t) => { this.creak(this.place(room, rand(-0.5, 0.5), 0.2), t, { dur: rand(0.3, 0.6), f: 700, vol: 0.06 }); return t + rand(15, 40); });
   }
 
-  /** Masmorra: gotas, ronco baixo, correntes balançando, porta rangendo, passos ecoando. */
+  /**
+   * MASMORRA, base (sempre): gotas de água com eco longo, vento baixo
+   * passando por frestas, correntes de metal ao longe e um zumbido grave tenso.
+   */
   make_dungeon(bus) {
-    this.make_drips(bus);
-    const low = this.amp(0.5); low.connect(bus); this.make_rumble(low);
-    this.task((t) => { // correntes: vários tilintares metálicos rápidos
-      const d = this.place(bus, rand(-0.8, 0.8), 0.9);
-      let tt = t;
-      for (let k = 0, n = Math.floor(rand(5, 12)); k < n; k++) { this.clank(d, tt, { f: rand(2000, 4200), vol: 0.06, dur: 0.15 }); tt += rand(0.04, 0.14); }
-      return t + rand(8, 20);
+    this.preload(['drip-one', 'chains-1', 'chains-2']);
+    const dripSynth = this.amp(4 * mix('dungeon', 'synthdrips')); dripSynth.connect(bus); // 0,25 -> 1: as gotas de antes
+    this.make_drips(dripSynth);
+    if (mix('dungeon', 'drips') > 0) {
+      this.sampleBed(this.place(bus, 0, 0.9), 'drip', 0.45 * mix('dungeon', 'drips'),
+        (t) => dripSynth.gain.setTargetAtTime(mix('dungeon', 'synthdrips'), t, 1.5));
+    }
+    this.task((t) => { // gota solta bem perto, com eco longo
+      if (t > this.ac.currentTime + 0.5 && mix('dungeon', 'drips')) this.slice(this.place(bus, rand(-0.8, 0.8), 1.4), 'drip-one', t, { max: 1.2, vol: rand(0.2, 0.4) * mix('dungeon', 'drips'), rate: rand(0.85, 1.15) });
+      return t + this.gap(3, 9);
     });
-    this.task((t) => { if (t > this.ac.currentTime + 1) this.creak(this.place(bus, rand(-0.7, 0.7), 1.1), t, { dur: rand(1.5, 2.5), f: rand(350, 600), vol: 0.2 }); return t + rand(20, 45); });
-    this.task((t) => { if (t > this.ac.currentTime + 1) this.steps(this.place(bus, rand(-0.6, 0.6), 1.2), t, { n: Math.floor(rand(4, 8)), gap: 0.6, f: 180, vol: 0.18 }); return t + rand(15, 35); });
+    const wind = this.filt('lowpass', 900); // vento baixo: abafado, só o "ar" passando
+    wind.connect(this.place(bus, 0, 0.6));
+    this.sampleBed(wind, 'cave-wind', 0.35 * mix('dungeon', 'wind'));
+    const low = this.amp(0.5 * mix('dungeon', 'drone')); low.connect(bus); this.make_rumble(low); // zumbido grave
+    this.task((t) => { // correntes ao longe: abafadas e com muito eco
+      const far = this.filt('lowpass', rand(1500, 3000));
+      far.connect(this.place(bus, rand(-0.9, 0.9), 1.3));
+      const played = mix('dungeon', 'chains') > 0 && this.slice(far, ['chains-1', 'chains-2'], t, { max: rand(1, 2.5), vol: rand(0.12, 0.25) * mix('dungeon', 'chains'), rate: rand(0.85, 1) });
+      const syn = mix('dungeon', 'synthchains') || (!played && mix('dungeon', 'chains'));
+      if (syn) {
+        let tt = t + (played ? rand(2, 5) : 0);
+        for (let k = 0, n = Math.floor(rand(5, 12)); k < n; k++) { this.clank(far, tt, { f: rand(2000, 4200), vol: 0.06 * syn, dur: 0.15 }); tt += rand(0.04, 0.14); }
+      }
+      return t + this.gap(10, 25);
+    });
+    // os de antes: porta rangendo e passos ecoando (sintetizados)
+    if (mix('dungeon', 'door')) this.task((t) => { if (t > this.ac.currentTime + 1) this.creak(this.place(bus, rand(-0.7, 0.7), 1.1), t, { dur: rand(1.5, 2.5), f: rand(350, 600), vol: 0.2 * mix('dungeon', 'door') }); return t + this.gap(20, 45); });
+    if (mix('dungeon', 'echosteps')) this.task((t) => { if (t > this.ac.currentTime + 1) this.steps(this.place(bus, rand(-0.6, 0.6), 1.2), t, { n: Math.floor(rand(4, 8)), gap: 0.6, f: 180, vol: 0.18 * mix('dungeon', 'echosteps') }); return t + this.gap(15, 35); });
   }
 
+  /**
+   * MASMORRA, camada "Criaturas e presença" (opcional, desligada por padrão).
+   * Tudo com pausas longas e sorteadas: a ideia é "tem alguma coisa aqui",
+   * não um barulho constante.
+   *  - rosnados e grunhidos (bicho de verdade), mais graves, com eco -> pulso vermelho escuro
+   *  - passos correndo que passam pelo estéreo e somem -> "sombra passando"
+   *  - murmúrios distantes, abafados e com muito eco (sem palavras) -> só energia
+   */
+  make_dungeon_creatures(bus) {
+    this.preload(['growl-1', 'growl-2', 'run-1', 'run-2', 'murmur-far']);
+    this.task((t) => { // rosnado
+      if (t > this.ac.currentTime + 1 && mix('dungeon', 'growls')) {
+        const pan = rand(-0.9, 0.9);
+        const lp = this.filt('lowpass', rand(1200, 2500)); lp.connect(this.place(bus, pan, 1));
+        this.slice(lp, ['growl-1', 'growl-2'], t, { max: rand(1, 4), vol: rand(0.25, 0.5) * mix('dungeon', 'growls'), rate: rand(0.7, 0.95), light: { type: 'growl' } });
+      }
+      return t + this.gap(20, 55);
+    });
+    this.task((t) => { // passos correndo: atravessam de um lado ao outro e somem ao longe
+      if (t > this.ac.currentTime + 1 && mix('dungeon', 'run')) {
+        const from = pick([-1, 1]) * rand(0.6, 1);
+        const p = this.place(bus, from, 0.9);
+        const lp = this.filt('lowpass', 3500); lp.connect(p);
+        const g = this.amp(1); g.connect(lp);
+        const len = this.slice(g, ['run-1', 'run-2'], t, { max: rand(2.5, 4.5), vol: rand(0.3, 0.5) * mix('dungeon', 'run'), rate: rand(0.95, 1.1), light: { type: 'steps', pan: from } });
+        if (len) {
+          p.pan.setValueAtTime(from, t);
+          p.pan.linearRampToValueAtTime(-from * rand(0.4, 1), t + len);
+          g.gain.setValueAtTime(1, t);
+          g.gain.linearRampToValueAtTime(0.15, t + len); // vão se afastando
+          lp.frequency.setValueAtTime(3500, t);
+          lp.frequency.linearRampToValueAtTime(900, t + len);
+        }
+      }
+      return t + this.gap(25, 70);
+    });
+    this.task((t) => { // murmúrios ao longe: abafados (sem palavras) e com muito eco
+      if (t > this.ac.currentTime + 1) {
+        const lp = this.filt('lowpass', rand(500, 900));
+        lp.connect(this.place(bus, rand(-1, 1), 2));
+        const e = this.sampleBuf('murmur-far');
+        if (e.buf) {
+          const len = rand(4, 9); const off = rand(0, Math.max(0, e.buf.duration - len));
+          const s = this.ac.createBufferSource(); s.buffer = e.buf; s.playbackRate.value = rand(0.8, 0.92);
+          const g = this.amp(0);
+          const v = rand(0.15, 0.3) * mix('dungeon', 'murmurs');
+          g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v, t + len * 0.4); g.gain.linearRampToValueAtTime(0, t + len);
+          s.connect(g).connect(lp);
+          s.start(t, off, len + 0.1);
+        }
+      }
+      return t + this.gap(30, 80);
+    });
+  }
   /** Floresta de RPG: pássaros, folhas e um pica-pau de vez em quando. */
   make_woodland(bus) {
     this.make_forest(bus);
@@ -1156,7 +1429,48 @@ export class SoundEngine {
    *     rolando por 4 a 9 s. Longe = mais grave, mais longo e mais baixo.
    * near: 0 (longe) a 1 (em cima de você).
    */
+  /**
+   * Trovão GRAVADO (de verdade). Perto: um dos estalos fortes; longe: um dos
+   * roncos distantes, abafado e mais lento. Devolve false se as gravações
+   * ainda não carregaram (aí usamos o sintetizado).
+   */
+  thunderRec(t, near, long, gain, light) {
+    const close = near > 0.55;
+    const key = pick(close ? ['thunder-close-1', 'thunder-close-2', 'thunder-close-3'] : ['thunder-far-1', 'thunder-far-2']);
+    if (!mix('thunder', 'rec')) return false; // gravado desligado no painel: usa o sintetizado
+    const e = this.sampleBuf(key);
+    if (!e.buf) return false;
+    const vol = gain * (0.35 + 1.1 * near) * mix('thunder', 'rec');
+    const out = this.place(this.thunderRecBus, rand(-0.6, 0.6), 0.15 + 0.5 * (1 - near));
+    const lp = this.filt('lowpass', 700 + 14000 * near * near); // longe = abafado
+    lp.connect(out);
+    const rate = rand(0.94, 1.04) - 0.08 * (1 - near); // longe = um pouco mais grave e lento
+    this.sampleOnce(lp, key, t, { vol, rate });
+    // a luz segue o volume da gravação (envelope calculado ao carregar)
+    if (light) this.thunderEnvs.push({ t0: t, env: e.env, rate, vol: vol * (0.4 + 0.6 * near) });
+    if (long) { // ronco que demora a ir embora: um trovão distante emenda no fim
+      const tail = pick(['thunder-far-1', 'thunder-far-2']);
+      const te = this.sampleBuf(tail);
+      if (te.buf) {
+        const t2 = t + rand(1.5, 3);
+        this.sampleOnce(this.place(this.thunderRecBus, rand(-0.8, 0.8), 0.6), tail, t2, { vol: vol * 0.45, rate: 0.9 });
+        if (light) this.thunderEnvs.push({ t0: t2, env: te.env, rate: 0.9, vol: vol * 0.45 * 0.4 });
+      }
+    }
+    if (near > 0.7) { // raio em cima: grave que faz a caixa tremer
+      const sub = this.noise('brown', t, 3);
+      const sg = this.amp(0);
+      sg.gain.setValueAtTime(0, t);
+      sg.gain.linearRampToValueAtTime(vol * 0.9, t + 0.08);
+      sg.gain.setTargetAtTime(0, t + 0.3, 0.6);
+      sub.connect(this.filt('lowpass', 70)).connect(sg).connect(this.thunderRecBus);
+    }
+    return true;
+  }
+
   thunderAt(dest, t, near = 0.8, long = false, gain = 1) {
+    if (this.thunderRec(t, near, long, gain, dest === this.thunderBus)) return; // só o trovão do relâmpago mexe na luz
+    // SINTETIZADO (reserva, se as gravações não carregarem).
     // DISTÂNCIA: perto = forte, claro, ataque rápido e pouco eco; longe =
     // fraco, abafado, cresce devagar e é quase todo eco.
     const pan0 = rand(-0.6, 0.6);
@@ -1214,6 +1528,7 @@ export class SoundEngine {
    */
   thunder(near = 0.8, delay = 0.15, strokes = [0], long = false) {
     this.ensure();
+    this.preload(['thunder-close-1', 'thunder-close-2', 'thunder-close-3', 'thunder-far-1', 'thunder-far-2']); // 1º relâmpago ainda sai sintetizado; os próximos, gravados
     // A cena manda o clarão AGORA, e a fita só mostra lightDelay ms depois.
     // O trovão vem `delay` s depois do clarão VISTO (luz é mais rápida que o
     // som: ~0,15 s se perto, ~1 s se longe). Descontamos o atraso da placa.
