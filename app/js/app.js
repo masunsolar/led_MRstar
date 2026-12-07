@@ -23,7 +23,8 @@ const $ = (id) => document.getElementById(id);
 /* ---------------- estado (persistido) ---------------- */
 const DEFAULTS = {
   hue: 0, sat: 1, brightness: 100, on: true, effect: null, scene: null, speed: 50, order: 'GRB', sceneCat: 'rpg', soundOn: true, volume: 80, lightDelay: 80,
-  timer: { onAt: '18:00', onEnabled: false, offAt: '23:30', offEnabled: false, sleepUntil: null },
+  timer: { onAt: '18:00', onEnabled: false, offAt: '23:30', offEnabled: false, sleepUntil: null, wakeAt: '07:00', wakeEnabled: false },
+  favs: [],
 };
 const saved = JSON.parse(localStorage.getItem('led-state') || '{}');
 const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer } };
@@ -214,8 +215,33 @@ const sendIfNew = (bytes) => {
   lastSceneCmd[bytes[1]] = k;
   rawSend(bytes);
 };
-const scenes = new SceneRunner((f) => {
-  if (f.off) { setPower(false); return; } // cena "Dormir" terminou
+/* ---------------- modo sono ---------------- */
+// 0 = acordado, 1 = fim do modo sono. A luz esquenta (tira o azul) e apaga, e o som abaixa junto.
+function sleepProgress() {
+  const { sleepFrom, sleepUntil } = state.timer;
+  if (!sleepUntil || !sleepFrom) return 0;
+  return Math.min(1, Math.max(0, (Date.now() - sleepFrom) / (sleepUntil - sleepFrom)));
+}
+function sleepify(f) {
+  const p = sleepProgress();
+  if (!p) return f;
+  const warm = Math.min(1, p * 1.5);
+  const dh = ((28 - f.hue + 540) % 360) - 180; // gira até o âmbar pelo caminho curto
+  return { ...f, hue: (f.hue + dh * warm + 360) % 360, sat: f.sat + (1 - f.sat) * warm, bri: Math.max(1, (f.bri ?? state.brightness) * (1 - 0.97 * p)) };
+}
+function applySleep() {
+  const p = sleepProgress();
+  sound.setVolume((state.volume / 100) * (1 - p));
+  if (p && state.on && !scenes.current) { // cor fixa: a cena não está mandando quadros, então mandamos aqui
+    const f = sleepify({ hue: state.hue, sat: state.sat });
+    conn.send(P.color(f.hue, f.sat, state.order));
+    conn.send(P.brightness(Math.round(f.bri)));
+  }
+}
+
+const scenes = new SceneRunner((f0) => {
+  if (f0.off) { setPower(false); return; } // cena "Dormir" terminou
+  const f = sleepify(f0);
   // brilho ANTES da cor: na batida, o que o olho sente primeiro é o estouro de luz
   if (f.bri !== undefined) sendIfNew(P.brightness(f.bri));
   sendIfNew(P.color(f.hue, f.sat, state.order));
@@ -254,7 +280,7 @@ $('volume').value = state.volume;
 $('volume').addEventListener('input', (e) => {
   state.volume = Number(e.target.value);
   save();
-  sound.setVolume(state.volume / 100);
+  sound.setVolume((state.volume / 100) * (1 - sleepProgress()));
 });
 
 // depois de um gatilho, devolve o brilho do slider (cenas sem brilho próprio usam ele)
@@ -315,7 +341,7 @@ for (const sc of SCENES) {
       markEffect();
     } catch (e) {
       log(`Cena: ${e.message}`);
-      $('scene-hint').textContent = sc.audio === 'mic' ? 'permita o microfone' : sc.audio === 'system' ? 'compartilhe a tela com áudio' : 'erro';
+      $('scene-hint').textContent = sc.screen ? 'compartilhe a tela (ou a janela do jogo)' : sc.audio === 'mic' ? 'permita o microfone' : sc.audio === 'system' ? 'compartilhe a tela com áudio' : 'erro';
       renderAudio();
     }
   });
@@ -411,13 +437,99 @@ const bindTimer = (kind) => {
 };
 bindTimer('on');
 bindTimer('off');
-$('sleep').addEventListener('change', (e) => timer.setSleep(Number(e.target.value)));
+bindTimer('wake');
+$('sleep').addEventListener('change', (e) => {
+  const min = Number(e.target.value);
+  timer.setSleep(min);
+  if (!min && state.on && !scenes.current) restoreStatic(); // cancelou: volta ao normal
+});
+// amanhecer: liga a fita e roda a cena "Amanhecer" (30 min)
+timer.onWake = () => {
+  log('Timer: amanhecer');
+  if (conn.state === 'desconectado' && conn.device) conn.connect().catch((e) => log(e.message));
+  if (state.scene !== 'sunrise') document.querySelector('[data-scene="sunrise"]')?.click();
+};
 const renderTimer = () => {
   $('timer-summary').textContent = timer.summary();
   if (!state.timer.sleepUntil) $('sleep').value = '0';
+  applySleep(); // roda a cada 10 s: vai apagando a luz e o som aos poucos
 };
 timer.addEventListener('change', renderTimer);
 renderTimer();
+
+/* ---------------- favoritos ---------------- */
+function renderFavs() {
+  const box = $('favs');
+  box.replaceChildren(...state.favs.map((fav, i) => {
+    const b = document.createElement('button');
+    b.className = 'chip fav';
+    b.textContent = fav.name;
+    b.style.setProperty('--fav', `hsl(${fav.hue} 100% ${100 - fav.sat * 50}%)`);
+    b.addEventListener('click', () => applyFav(fav));
+    const x = document.createElement('span');
+    x.className = 'x'; x.textContent = '✕'; x.title = 'Apagar';
+    x.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (!confirm(`Apagar o favorito "${fav.name}"?`)) return;
+      state.favs.splice(i, 1); save(); renderFavs();
+    });
+    b.append(x);
+    return b;
+  }));
+  if (!state.favs.length) box.innerHTML = '<span class="hint">Monte a luz do jeito que gosta e toque em "+ Salvar atual".</span>';
+}
+$('btn-fav-save').addEventListener('click', () => {
+  const sc = SCENES.find((s) => s.id === state.scene);
+  const fx = P.EFFECTS.find((e) => e.id === state.effect);
+  const name = prompt('Nome do favorito:', sc?.name ?? fx?.name ?? 'Minha cor');
+  if (!name) return;
+  const { hue, sat, brightness, effect, scene, soundOn, volume } = state;
+  state.favs.push({ name: name.slice(0, 30), hue, sat, brightness, effect, scene, soundOn, volume });
+  save(); renderFavs();
+});
+function applyFav(fav) {
+  Object.assign(state, { hue: fav.hue, sat: fav.sat, brightness: fav.brightness, soundOn: fav.soundOn, volume: fav.volume });
+  bright.value = state.brightness; $('brightness-out').textContent = `${state.brightness}%`;
+  $('sound-on').checked = state.soundOn; $('volume').value = state.volume;
+  sound.setVolume((state.volume / 100) * (1 - sleepProgress()));
+  if (!state.on) setPower(true);
+  if (fav.scene) {
+    const sc = SCENES.find((s) => s.id === fav.scene);
+    if (sc) { state.sceneCat = sc.cat; save(); renderCat(); }
+    if (state.scene !== fav.scene) document.querySelector(`[data-scene="${fav.scene}"]`)?.click();
+    else syncSound();
+  } else if (fav.effect !== null && fav.effect !== undefined) {
+    effectsBox.querySelector(`[data-id="${fav.effect}"]`)?.click();
+  } else {
+    $('btn-static').click();
+  }
+  placeKnob();
+  save();
+}
+
+/* ---------------- atalhos de teclado ---------------- */
+// 1-9: cenas da aba aberta · Q W E R T Y U I: gatilhos · ← →: troca de aba · Esc: para a cena
+const TRIGGER_KEYS = 'qwertyui';
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+  if (e.target.closest?.('input, select, textarea') || document.querySelector('dialog[open]')) return;
+  const k = e.key.toLowerCase();
+  if (k >= '1' && k <= '9') {
+    const visible = [...scenesBox.children].filter((b) => !b.hidden);
+    visible[Number(k) - 1]?.click();
+  } else if (TRIGGER_KEYS.includes(k)) {
+    $('triggers').children[TRIGGER_KEYS.indexOf(k)]?.click();
+  } else if (k === 'arrowright' || k === 'arrowleft') {
+    const i = CATEGORIES.findIndex((c) => c.id === state.sceneCat);
+    state.sceneCat = CATEGORIES[(i + (k === 'arrowright' ? 1 : -1) + CATEGORIES.length) % CATEGORIES.length].id;
+    save(); renderCat();
+  } else if (k === 'escape') {
+    if (scenes.current) { stopScene(); restoreStatic(); }
+  } else return;
+  e.preventDefault();
+});
+// mostra a tecla de cada gatilho no próprio botão
+[...$('triggers').children].forEach((b, i) => { if (TRIGGER_KEYS[i]) b.dataset.key = TRIGGER_KEYS[i].toUpperCase(); });
 
 /* ---------------- configurações ---------------- */
 const orderSel = $('order');
@@ -443,6 +555,9 @@ markScene();
 renderCat();
 renderAudio();
 renderSpotify();
+renderFavs();
+// no celular não há teclado: esconde a dica
+if (isNativeApp || matchMedia('(pointer: coarse)').matches) document.querySelector('.keys').hidden = true;
 
 if (!LedConnection.isSupported()) {
   $('unsupported').hidden = false;

@@ -107,7 +107,79 @@ export const CATEGORIES = [
   { id: 'music', name: '🎵 Música' },
   { id: 'weather', name: '🌦️ Climas' },
   { id: 'classic', name: '✨ Clássicas' },
+  { id: 'game', name: '🎮 Jogos' },
 ];
+
+/**
+ * Amanhecer: p 0..1 ao longo de 30 min. Começa vermelho quase apagado e vai
+ * para um branco quente forte, como o sol nascendo (o brilho cresce ao quadrado
+ * porque o olho sente pouco a diferença no começo).
+ */
+export const SUNRISE_S = 1800;
+const sunrise = (t) => {
+  const p = Math.min(1, t / SUNRISE_S);
+  return { hue: lerp(0, 32, Math.sqrt(p)), sat: lerp(1, 0.45, p * p), bri: 1 + 99 * p * p };
+};
+
+/** Luz do dia: [hora, matiz, saturação, brilho]. Branco frio à tarde, âmbar à noite. */
+const DAYLIGHT = [[0, 25, 0.95, 25], [6, 30, 0.7, 50], [9, 40, 0.25, 90], [13, 210, 0.06, 100], [17, 35, 0.4, 85], [20, 28, 0.75, 55], [23, 25, 0.95, 30], [24, 25, 0.95, 25]];
+const daylight = () => {
+  const d = new Date();
+  const h = d.getHours() + d.getMinutes() / 60;
+  const i = DAYLIGHT.findIndex((r) => r[0] > h);
+  const [h0, a0, s0, b0] = DAYLIGHT[i - 1]; const [h1, a1, s1, b1] = DAYLIGHT[i];
+  const k = (h - h0) / (h1 - h0);
+  const dh = ((a1 - a0 + 540) % 360) - 180;
+  return { hue: a0 + dh * k, sat: lerp(s0, s1, k), bri: lerp(b0, b1, k) };
+};
+
+/**
+ * Luz da tela (tipo Ambilight): lê a tela compartilhada em miniatura (32x18) e
+ * tira a cor que domina. Pixels vivos pesam mais que cinza/preto, senão a cor
+ * de um jogo escuro viraria sempre "cinza". Ataque rápido, soltura mais lenta.
+ */
+export class ScreenReader {
+  async start() {
+    this.stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 15 }, audio: false });
+    this.video = Object.assign(document.createElement('video'), { muted: true, playsInline: true, srcObject: this.stream });
+    await this.video.play();
+    this.cv = Object.assign(document.createElement('canvas'), { width: 32, height: 18 });
+    this.cx = this.cv.getContext('2d', { willReadFrequently: true });
+    this.out = null;
+  }
+
+  read() {
+    if (!this.video || this.video.readyState < 2) return this.out;
+    this.cx.drawImage(this.video, 0, 0, 32, 18);
+    const px = this.cx.getImageData(0, 0, 32, 18).data;
+    let r = 0, g = 0, b = 0, w = 0, lum = 0;
+    for (let i = 0; i < px.length; i += 4) {
+      const R = px[i], G = px[i + 1], B = px[i + 2];
+      const mx = Math.max(R, G, B), mn = Math.min(R, G, B);
+      const wt = ((mx - mn) / 255) ** 2 * (mx / 255) + 0.01; // vivo e claro pesa mais
+      r += R * wt; g += G * wt; b += B * wt; w += wt; lum += mx;
+    }
+    const hsv = rgbToHsv(r / w, g / w, b / w);
+    const bri = Math.max(3, Math.min(100, (lum / (px.length / 4) / 255) * 130));
+    const o = this.out;
+    if (!o) { this.out = { ...hsv, bri }; return this.out; }
+    const dh = ((hsv.hue - o.hue + 540) % 360) - 180;
+    const k = bri > o.bri ? 0.7 : 0.3; // clarão na tela aparece na hora; apagar é mais suave
+    this.out = { hue: o.hue + dh * 0.5, sat: lerp(o.sat, hsv.sat, 0.5), bri: lerp(o.bri, bri, k) };
+    return this.out;
+  }
+
+  stop() {
+    this.stream?.getTracks().forEach((tr) => tr.stop());
+    this.video = null;
+  }
+}
+const rgbToHsv = (r, g, b) => {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return { hue: wrap(h * 60), sat: mx ? Math.min(1, (d / mx) * 1.3) : 0 }; // 1,3: LED fica mais bonito um pouco mais saturado
+};
 
 /* ---------- ajudantes das cenas de batida ---------- */
 const HOT = [0, 10, 22, 330, 345, 300]; // vermelho, laranja, magenta: paleta "pesada"
@@ -183,6 +255,11 @@ export const SCENES = [
     // âmbar quente que vai apagando em 20 min e desliga a fita no fim
     run: (t) => (t >= 1200 ? { off: true } : { hue: 28, sat: 1, bri: Math.max(3, 40 * (1 - t / 1200)) }),
   },
+  { cat: 'relax', id: 'sunrise', name: '🌅 Amanhecer (30 min)', realTime: true, run: sunrise },
+  { cat: 'relax', id: 'daylight', name: '☀️ Luz do dia', realTime: true, run: daylight },
+
+  /* ---------------- Jogos ---------------- */
+  { cat: 'game', id: 'screen', name: '🖥️ Luz da tela', screen: true, realTime: true, run: (t, { screen }) => screen?.read() ?? null },
 
   /* ---------------- Climas: som + luz baixa, para dormir ---------------- */
   { cat: 'weather', id: 'w-rain', name: '🌧️ Chuva', sound: ['rain'], run: (t, { snd }) => ({ hue: 215 + 10 * n1(t * 0.2), sat: 0.8, bri: snd ? 5 + 3 * n2(t * 0.3) + 6 * snd.energy : 6 + 6 * n2(t * 0.3) }) },
@@ -439,6 +516,14 @@ export class AudioReader {
   }
 }
 
+const FADE_S = 2.5;
+/** Mistura dois quadros (k 0..1), girando a cor pelo caminho mais curto da roda. */
+const blend = (a, b, k, bri = 100) => {
+  const e = k * k * (3 - 2 * k); // começa e termina devagar
+  const dh = ((b.hue - a.hue + 540) % 360) - 180;
+  return { hue: a.hue + dh * e, sat: lerp(a.sat, b.sat, e), bri: lerp(a.bri ?? bri, b.bri ?? bri, e) };
+};
+
 /** Garante faixas válidas: cenas podem passar um pouco do limite nas contas. */
 const normalize = (f) => ({
   hue: wrap(f.hue),
@@ -453,7 +538,8 @@ const normalize = (f) => ({
 export class SceneRunner {
   /** @param {(frame:{hue,sat,bri?,off?}) => void} output */
   constructor(output) {
-    this.output = output;
+    // guarda o último quadro mandado: é de onde parte a troca suave da próxima cena
+    this.output = (f) => { if (!f.off) this.lastOut = f; output(f); };
     this.timer = null;
     this.current = null;
     this.speed = 1;
@@ -464,9 +550,15 @@ export class SceneRunner {
   }
 
   async start(scene, getBase) {
+    const from = this.current && !this.idle ? this.lastOut : null; // havia cena: troca suave
     this.stop();
     const want = scene.audio === 'system-optional' ? null : scene.audio;
     if (want) await this.ensureAudio(want); // pode lançar erro (permissão negada)
+    if (scene.screen && !this.screen) { // pede para compartilhar a tela (só a imagem)
+      const s = new ScreenReader();
+      await s.start();
+      this.screen = s;
+    }
     this.current = scene;
     this.idle = false;
     this.lastFrame = null;
@@ -475,6 +567,7 @@ export class SceneRunner {
     if (this.audio) this.audio.onOnset = (ev) => this.onset(ev);
     let t = 0;
     let last = performance.now();
+    const t0 = last;
     this.timer = makeClock(TICK_MS, () => {
       const now = performance.now();
       const dt = (now - last) / 1000;
@@ -496,10 +589,14 @@ export class SceneRunner {
         }
       } else {
         const snd = this.soundState?.() ?? null; // { energy, thunder } quando o som ambiente toca
-        frame = scene.run(t, { base: getBase(), rnd: Math.random, audio, palette: this.palette, mem, snd });
+        frame = scene.run(t, { base: getBase(), rnd: Math.random, audio, palette: this.palette, mem, snd, screen: this.screen });
         if (frame && !frame.off) this.lastFrame = { ...frame, sfx: undefined };
       }
       if (frame?.sfx) this.onSfx?.(frame.sfx);
+      // TROCA SUAVE: nos primeiros FADE_S a luz desliza da cena anterior para a
+      // nova (cenas de música não, para a batida já sair certa)
+      const k = (now - t0) / 1000 / FADE_S;
+      if (frame && !frame.off && from && k < 1 && !this.trigger && !scene.audio) frame = blend(from, normalize(frame), k, this.defaultBri?.());
       if (frame) this.output(frame.off ? frame : normalize(frame));
     });
   }
@@ -565,6 +662,8 @@ export class SceneRunner {
     this.current = null;
     this.trigger = null;
     this.idle = false;
+    this.screen?.stop(); // a tela compartilhada só fica ligada enquanto a cena dela roda
+    this.screen = null;
     // O áudio do PC fica ligado entre cenas de música (evita pedir a tela de novo),
     // mas o microfone é desligado sempre: privacidade.
     if (this.audioSource === 'mic') this.stopAudio();

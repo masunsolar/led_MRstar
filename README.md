@@ -22,3 +22,16 @@ O WebView do Android não tem Web Bluetooth. O APK usa o [Capacitor](https://cap
 `@capacitor-community/bluetooth-le`, e `app/js/native-ble.js` cria um `navigator.bluetooth` que chama o
 plugin nativo. Assim o mesmo código roda no navegador e no APK. O APK é compilado pelo GitHub Actions
 (`.github/workflows/android.yml`), porque o kit do Android já vem instalado lá; nada é instalado no PC.
+
+## Sons gravados (app/sounds/)
+
+Quase todo som do app é sintetizado na hora (Web Audio). Só a multidão e as risadas da Taverna usam gravações reais. Todas são do Freesound, com licença **CC0 1.0 (domínio público)**, e foram baixadas na versão de prévia (MP3).
+
+| Arquivo | Uso | Origem | Autor | Licença |
+|---|---|---|---|---|
+| taverna-1.mp3 | multidão da Taverna | https://freesound.org/people/dazzamoo/sounds/651364/ | dazzamoo | CC0 1.0 |
+| taverna-2.mp3 | multidão da Taverna | https://freesound.org/people/conleec/sounds/212096/ | conleec | CC0 1.0 |
+| risadas-1.mp3 | risadas na Taverna | https://freesound.org/people/HowardV/sounds/581528/ | HowardV | CC0 1.0 |
+| risada-2.mp3 | risada na Taverna | https://freesound.org/people/zoway.sound/sounds/875593/ | zoway.sound | CC0 1.0 |
+
+O volume de cada parte pode ser ajustado em `MIX.tavern` (crowd, laughs), no início de `app/js/sound.js`.

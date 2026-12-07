@@ -19,6 +19,9 @@ const GRACE_MIN = 30; // se o PC dormiu, ainda dispara até 30 min depois do hor
 const toMin = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
 /** Agora está entre `at` e `at + GRACE_MIN`? (trata a virada da meia-noite) */
 const due = (now, at) => ((toMin(now) - toMin(at) + 1440) % 1440) < GRACE_MIN;
+export const WAKE_MIN = 30;
+/** "07:00" menos 30 min = "06:30" (dá a volta na meia-noite). */
+const minus = (hhmm, m) => { const x = (toMin(hhmm) - m + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}`; };
 
 export class LightTimer extends EventTarget {
   /**
@@ -43,6 +46,7 @@ export class LightTimer extends EventTarget {
 
   /** "Desligar em N minutos" (0 cancela). */
   setSleep(minutes) {
+    this.cfg.sleepFrom = Date.now();
     this.cfg.sleepUntil = minutes ? Date.now() + minutes * 60_000 : null;
     this.save();
     this.emit();
@@ -64,6 +68,12 @@ export class LightTimer extends EventTarget {
       this.save();
       this.action(false, `Timer: desligar às ${c.offAt}`);
     }
+    // amanhecer: começa WAKE_MIN antes da hora escolhida, para estar claro na hora
+    if (c.wakeEnabled && c.wakeAt && due(time, minus(c.wakeAt, WAKE_MIN)) && c.firedWake !== day) {
+      c.firedWake = day;
+      this.save();
+      this.onWake?.();
+    }
     if (c.sleepUntil && now.getTime() >= c.sleepUntil) {
       c.sleepUntil = null;
       this.save();
@@ -74,7 +84,7 @@ export class LightTimer extends EventTarget {
 
   /** Chamado quando o usuário muda uma regra: libera para disparar de novo. */
   arm(kind) {
-    this.cfg[kind === 'on' ? 'firedOn' : 'firedOff'] = null;
+    this.cfg[{ on: 'firedOn', off: 'firedOff', wake: 'firedWake' }[kind]] = null;
     this.save();
     this.emit();
   }
@@ -85,8 +95,9 @@ export class LightTimer extends EventTarget {
     const parts = [];
     if (c.sleepUntil) {
       const min = Math.max(0, Math.ceil((c.sleepUntil - Date.now()) / 60_000));
-      parts.push(`desliga em ${min} min`);
+      parts.push(`😴 apaga em ${min} min`);
     }
+    if (c.wakeEnabled && c.wakeAt) parts.push(`🌅 amanhece às ${c.wakeAt}`);
     if (c.onEnabled && c.onAt) parts.push(`liga às ${c.onAt}`);
     if (c.offEnabled && c.offAt) parts.push(`desliga às ${c.offAt}`);
     return parts.length ? `⏰ ${parts.join(' · ')}` : 'Nenhum timer ativo';

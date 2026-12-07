@@ -63,6 +63,7 @@ export const MIX = {
   rain: { body: 1, drizzle: 1, drops: 1, leaves: 1, rumble: 1 },
   wind: { breeze: 1, gusts: 1, howl: 1 },
   thunder: { level: 1 },
+  tavern: { crowd: 1, laughs: 1 },
 };
 let MIX_SAVED = {};
 try { MIX_SAVED = JSON.parse(localStorage.getItem('sound-mix') || '{}'); } catch { /* ignora */ }
@@ -258,6 +259,44 @@ export class SoundEngine {
   /** Registra uma tarefa agendada da camada em construção. */
   task(fn) { this.build.tasks.push({ fn, next: this.ac.currentTime }); }
 
+  /** Gravação real (pasta sounds/, ver README): baixa e decodifica uma vez só. */
+  sampleBuf(file) {
+    this.samples ??= new Map();
+    if (!this.samples.has(file)) {
+      const entry = { buf: null };
+      entry.ready = fetch(`sounds/${file}`).then((r) => r.arrayBuffer()).then((a) => this.ac.decodeAudioData(a))
+        .then((b) => { entry.buf = b; }).catch(() => {}); // sem o arquivo: a cena segue só com síntese
+      this.samples.set(file, entry);
+    }
+    return this.samples.get(file);
+  }
+
+  /** Toca uma gravação em loop (começando num ponto sorteado) assim que ela carregar. */
+  sampleLoop(dest, file, vol = 1, rate = 1) {
+    const nodes = this.build.nodes;
+    const e = this.sampleBuf(file);
+    e.ready.then(() => {
+      if (!e.buf || nodes.dead) return;
+      const s = this.ac.createBufferSource();
+      s.buffer = e.buf; s.loop = true; s.playbackRate.value = rate;
+      const g = this.amp(0);
+      g.gain.setTargetAtTime(vol, this.ac.currentTime, 1.5); // entra suave
+      s.connect(g).connect(dest);
+      s.start(this.ac.currentTime, rand(0, e.buf.duration));
+      nodes.push(s);
+    });
+  }
+
+  /** Toca uma gravação uma vez no instante t (se já carregou). */
+  sampleOnce(dest, file, t, vol = 1, rate = 1) {
+    const e = this.sampleBuf(file);
+    if (!e.buf) return;
+    const s = this.ac.createBufferSource();
+    s.buffer = e.buf; s.playbackRate.value = rate;
+    s.connect(this.amp(vol)).connect(dest);
+    s.start(t);
+  }
+
   setVolume(v) {
     this.volume = v;
     if (this.master) this.master.gain.setTargetAtTime(v, this.ac.currentTime, 0.1);
@@ -292,6 +331,7 @@ export class SoundEngine {
           bus.gain.setTargetAtTime(0, now, 0.7);
           revIn.gain.setTargetAtTime(0, now, 0.7);
           layer.tasks = [];
+          nodes.dead = true; // gravação que ainda está carregando não começa mais
           setTimeout(() => { nodes.forEach((s) => { try { s.stop(); } catch { /* já parado */ } }); bus.disconnect(); revIn.disconnect(); }, 5000);
         },
       };
@@ -870,6 +910,18 @@ export class SoundEngine {
     const room = this.filt('lowpass', 2500); room.connect(bus); // som "de dentro de casa"
     const fireBus = this.amp(0.5); fireBus.connect(room);
     this.make_fire(fireBus);
+    // multidão de verdade (gravações CC0): duas bases de tamanhos diferentes,
+    // então as emendas dos loops nunca coincidem; risadas soltas pela sala
+    const crowd = this.place(room, 0, 0.35);
+    this.sampleLoop(crowd, 'taverna-1.mp3', 0.45 * mix('tavern', 'crowd'));
+    this.sampleLoop(crowd, 'taverna-2.mp3', 0.35 * mix('tavern', 'crowd'));
+    this.sampleBuf('risadas-1.mp3'); this.sampleBuf('risada-2.mp3'); // já deixa carregando
+    this.task((t) => {
+      if (t > this.ac.currentTime + 0.5) {
+        this.sampleOnce(this.place(room, rand(-0.8, 0.8), 0.4), pick(['risadas-1.mp3', 'risada-2.mp3']), t, rand(0.25, 0.5) * mix('tavern', 'laughs'), rand(0.92, 1.08));
+      }
+      return t + rand(8, 25);
+    });
     const lute = this.place(bus, rand(-0.5, -0.2), 0.45);
     const S = SoundEngine.SCALE;
     this.task((t) => { // frases de alaúde: notas vizinhas na escala, ritmo folk

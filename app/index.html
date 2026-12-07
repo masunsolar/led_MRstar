@@ -42,6 +42,12 @@
       <input type="range" id="brightness" min="1" max="100" value="100">
     </section>
 
+    <!-- Favoritos: cor + brilho + efeito/cena + som, salvos com um nome -->
+    <section class="card">
+      <div class="row"><span>⭐ Favoritos</span><button class="chip" id="btn-fav-save">+ Salvar atual</button></div>
+      <div class="favs" id="favs"></div>
+    </section>
+
     <!-- Cenas: animações calculadas pelo app -->
     <section class="card">
       <div class="row"><span>Cenas</span><span class="hint" id="scene-hint">feitas pelo app</span></div>
@@ -63,6 +69,7 @@
         <button class="chip" id="btn-spotify">Conectar Spotify</button>
       </div>
       <button class="chip wide" id="btn-stop-audio" hidden>⏹ Parar captura de áudio</button>
+      <p class="hint keys">⌨️ Teclado: <b>1–9</b> cenas da aba · <b>Q W E R T Y U I</b> gatilhos · <b>← →</b> abas · <b>Esc</b> para a cena</p>
     </section>
 
     <section class="card">
@@ -86,13 +93,19 @@
         <input type="time" id="off-at" value="23:30">
       </div>
       <div class="timer-row">
-        <span>Desligar em</span>
+        <label class="switch"><input type="checkbox" id="wake-enabled"><span>🌅 Amanhecer às</span></label>
+        <input type="time" id="wake-at" value="07:00">
+      </div>
+      <p class="hint">Começa 30 min antes: a fita acende devagar do vermelho até um branco quente.</p>
+      <div class="timer-row">
+        <span>😴 Modo sono</span>
         <select id="sleep">
           <option value="0">—</option>
           <option value="15">15 min</option><option value="30">30 min</option>
           <option value="60">1 h</option><option value="120">2 h</option>
         </select>
       </div>
+      <p class="hint">No modo sono a luz vai esquentando e apagando junto com o som, até desligar.</p>
       <p class="hint">O timer funciona com o app aberto (pode ficar minimizado no PC).</p>
     </section>
   </main>

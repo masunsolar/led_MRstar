@@ -140,3 +140,13 @@ pre#log {
 .sound-row { display: flex; align-items: center; gap: 12px; margin: 2px 0 10px; font-size: 14px; }
 .sound-row input[type="range"] { flex: 1; height: 24px; }
 .effects button .snd { font-size: 11px; opacity: .6; margin-left: 4px; }
+
+/* favoritos */
+.favs { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip.fav { display: inline-flex; align-items: center; gap: 6px; }
+.chip.fav::before { content: ''; width: 12px; height: 12px; border-radius: 50%; background: var(--fav); flex: none; }
+.chip.fav .x { opacity: .5; font-size: 11px; padding-left: 4px; }
+.chip.fav .x:hover { opacity: 1; }
+/* tecla de atalho em cada gatilho */
+.triggers button[data-key] { position: relative; }
+.triggers button[data-key]::after { content: attr(data-key); position: absolute; top: 2px; right: 5px; font-size: 9px; opacity: .45; }
