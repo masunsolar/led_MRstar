@@ -388,13 +388,13 @@ export class SoundEngine {
         L[idx] += v * gl; R[idx] += v * gr;
       }
       // bolhinha que "canta" (só em parte das gotas, como na água de verdade)
-      if (Math.random() < 0.12) {
+      if (Math.random() < 0.015) { // poucas: muitas bolhas cantando viram "riacho"
         const f0 = 700 + 2200 * Math.random() * (1 - 0.5 * size);
         const blen = Math.floor(sr * (0.015 + 0.03 * Math.random()));
         let ph = 0;
         for (let i = 0; i < blen; i++) {
           ph += (2 * Math.PI * f0 * (1 + 0.6 * i / blen)) / sr; // sobe um pouco o tom
-          const v = Math.sin(ph) * amp * 0.35 * Math.exp(-6 * i / blen);
+          const v = Math.sin(ph) * amp * 0.15 * Math.exp(-6 * i / blen);
           const idx = (start + len + i) % n;
           L[idx] += v * gl; R[idx] += v * gr;
         }
@@ -432,8 +432,8 @@ export class SoundEngine {
     const bp = this.filt('bandpass', 900, 0.6);
     const g = this.amp(0.18 * m('body'));
     bed.connect(bp).connect(g).connect(this.place(front, 0, 0.15));
-    this.wander(g.gain, 0.12 * m('body'), 0.22 * m('body'), 2, 6);
-    this.wander(bg.gain, 0.25 * m('body'), 0.4 * m('body'), 3, 8);
+    this.wander(g.gain, 0.16 * m('body'), 0.2 * m('body'), 20, 40); // corpo estável: oscilar rápido soa como água correndo
+    this.wander(bg.gain, 0.3 * m('body'), 0.38 * m('body'), 20, 40);
 
     // drizzle: 12 s de gotas, 3 cópias defasadas e em velocidades diferentes
     const tex = this.rainTexture(12, 900 * density, dark);
@@ -473,7 +473,6 @@ export class SoundEngine {
           for (let k = 0, n = Math.floor(rand(1, 5)); k < n; k++) {
             const w = rand(0.5, 1) * v * mix('rain', 'leaves');
             this.burst(spot, tt, { kind: 'pink', type: 'lowpass', freq: rand(500, 900), vol: 0.35 * w, len: rand(0.03, 0.06), attack: 0.002 });
-            this.chirp(spot, tt + 0.005, { f0: f * rand(1.6, 2.2), f1: f, len: rand(0.05, 0.09), vol: 0.12 * w });
             tt += rand(0.35, 1.4) * (1 + k * 0.3);
           }
           return tt + rand(0.5, 3) / density;
@@ -482,7 +481,6 @@ export class SoundEngine {
         if (kind < 0.75) { // poça: "blop" (a bolha que a gota prende sobe de tom)
           const f = rand(500, 900);
           this.burst(spot, t, { kind: 'pink', type: 'lowpass', freq: 700, vol: 0.2 * w, len: 0.03, attack: 0.002 });
-          this.chirp(spot, t + 0.01, { f0: f, f1: f * rand(1.5, 2.2), len: rand(0.04, 0.07), vol: 0.1 * w });
         } else { // telhado/calha: "tic" metálico curto
           this.burst(spot, t, { kind: 'white', type: 'bandpass', freq: rand(2500, 4000), q: 6, vol: 0.25 * w, len: 0.015 });
           this.chirp(spot, t, { f0: rand(1800, 3200), f1: rand(1500, 2500), len: 0.06, vol: 0.05 * w });
