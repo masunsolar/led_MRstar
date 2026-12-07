@@ -1106,15 +1106,15 @@ export class SoundEngine {
    *     rolando por 4 a 9 s. Longe = mais grave, mais longo e mais baixo.
    * near: 0 (longe) a 1 (em cima de você).
    */
-  thunderAt(dest, t, near = 0.8) {
+  thunderAt(dest, t, near = 0.8, long = false, gain = 1) {
     // DISTÂNCIA: perto = forte, claro, ataque rápido e pouco eco; longe =
     // fraco, abafado, cresce devagar e é quase todo eco.
     const pan0 = rand(-0.6, 0.6);
     const out = this.place(dest, pan0, 0.4 + 0.6 * (1 - near));
-    const loud = (0.5 + 2.4 * near) * mix('thunder', 'level'); // bem acima da chuva; o limitador segura o pico
+    const loud = gain * (0.5 + 2.4 * near) * mix('thunder', 'level'); // bem acima da chuva; o limitador segura o pico
     // Sem estalo/"tick" no começo: o usuário achou estranho. O impacto do
     // raio perto vem só do ronco subindo rápido e do grave.
-    const len = rand(4, 6) + 3 * (1 - near);
+    const len = rand(4, 6) + 3 * (1 - near) + (long ? rand(4, 8) : 0); // alguns roncos demoram a ir embora
     const s = this.noise('brown', t, len + 0.2);
     // O filtro começa aberto (estrondo "claro") e vai fechando (ronco ao longe).
     // Não descemos abaixo de ~180 Hz: caixinha de PC/notebook quase não toca
@@ -1151,8 +1151,9 @@ export class SoundEngine {
     const sl = this.filt('lowpass', 70);
     const sg = this.amp(0);
     sg.gain.setValueAtTime(0, t);
-    sg.gain.linearRampToValueAtTime(loud * 0.8, t + 0.2);
-    sg.gain.setTargetAtTime(0, t + 0.6, len / 4);
+    // raio perto: grave mais forte e mais longo, o "estremecer"
+    sg.gain.linearRampToValueAtTime(loud * (0.6 + 0.8 * near * near), t + 0.2);
+    sg.gain.setTargetAtTime(0, t + 0.6 + 1.5 * near, len / 4);
     sub.connect(sl).connect(sg).connect(out);
   }
 
@@ -1161,14 +1162,16 @@ export class SoundEngine {
    * luz do relâmpago vai aparecer, e o som é marcado para o mesmo instante
    * (o ronco começa logo depois do clarão, como na vida real).
    */
-  thunder(near = 0.8, delay = 0.15, strokes = [0]) { // eslint-disable-line no-unused-vars
+  thunder(near = 0.8, delay = 0.15, strokes = [0], long = false) {
     this.ensure();
     // A cena manda o clarão AGORA, e a fita só mostra lightDelay ms depois.
     // O trovão vem `delay` s depois do clarão VISTO (luz é mais rápida que o
     // som: ~0,15 s se perto, ~1 s se longe). Descontamos o atraso da placa.
     const lat = this.ac.outputLatency || this.ac.baseLatency || 0;
     const t = this.ac.currentTime + Math.max(0, delay + this.lightDelay / 1000 - lat);
-    this.thunderAt(this.thunderBus, t, near);
+    this.thunderAt(this.thunderBus, t, near, long);
+    // cada descarga extra do clarão vira mais um estrondo por cima: somados dão o "barulhão"
+    for (const s of strokes.slice(1)) this.thunderAt(this.thunderBus, t + s, near * rand(0.8, 1), false, 0.6);
     // "ducking": a chuva e o vento baixam ~6 dB enquanto o trovão ronca,
     // como o ouvido faz naturalmente; depois voltam devagar
     for (const layer of this.layers.values()) {

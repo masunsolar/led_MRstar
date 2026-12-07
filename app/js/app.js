@@ -232,7 +232,7 @@ scenes.soundState = () => (state.soundOn && sound.playing.length ? { energy: sou
 sound.onLight = (ev) => scenes.soundEvent(ev);
 window.fita = { sound, scenes, conn }; // para inspecionar no console (F12)
 // trovão pedido por uma cena ou pelo gatilho "Relâmpago"
-scenes.onSfx = (sfx) => { if (state.soundOn && sfx.thunder) sound.thunder(sfx.thunder, sfx.delay, sfx.strokes); };
+scenes.onSfx = (sfx) => { if (state.soundOn && sfx.thunder) sound.thunder(sfx.thunder, sfx.delay, sfx.strokes, sfx.long); };
 /** Toca as camadas de som da cena atual (ou silencia). */
 function syncSound() {
   sound.play(state.soundOn && scenes.current?.sound ? scenes.current.sound : []);

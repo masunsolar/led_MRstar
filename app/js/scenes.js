@@ -63,14 +63,19 @@ function storm(t, { rnd, mem, snd }, bmax) {
   };
   mem.next ??= 1.5 + 3 * rnd();
   if (t >= mem.next) {
-    const near = 0.35 + 0.65 * rnd();
-    const delay = 0.15 + (1 - near) * 0.9;
+    // distância real em km (mais raios longe que perto); o som anda ~343 m/s,
+    // então chega ~2,9 s por km depois da luz: perto é quase junto, longe demora
+    const km = 0.05 + 4.5 * rnd() ** 1.6;
+    const near = 1 - (km - 0.05) / 4.5;
+    const delay = km * 2.9;
     // 1 a 3 descargas; cada clarão dura UM quadro (~140 ms) e entre elas volta o escuro
     const strokes = [0];
     for (let i = 0, k = Math.floor(rnd() * 3); i < k; i++) strokes.push(strokes.at(-1) + 0.28 + 0.2 * rnd());
     mem.strike = { t0: t, near, strokes };
-    mem.next = t + 6 + 14 * rnd();
-    return { hue: 220, sat: 0.12, bri: 70 + 30 * near, sfx: { thunder: near, delay, strokes } };
+    // às vezes vem uma rajada: outro raio logo em seguida e os roncos se somam
+    mem.next = t + (rnd() < 0.3 ? 0.7 + 2.5 * rnd() : 6 + 14 * rnd());
+    const long = near < 0.4 || rnd() < 0.35; // ronco que demora para ir embora
+    return { hue: 220, sat: 0.12, bri: 45 + 55 * near, sfx: { thunder: near, delay, strokes, long } };
   }
   const sk = mem.strike;
   if (sk) {
