@@ -21,6 +21,7 @@
  */
 
 import { makeClock } from './clock.js';
+import { THEMES, THEME_CATEGORIES } from './themes.js';
 
 const TICK_MS = 140; // ~7 atualizações/s: fluido sem engasgar a fita
 
@@ -136,6 +137,7 @@ function withFx(run) {
 
 export const CATEGORIES = [
   { id: 'rpg', name: '🎲 RPG' },
+  ...THEME_CATEGORIES,
   { id: 'relax', name: '🧘 Relaxar' },
   { id: 'love', name: '💋 A dois' },
   { id: 'music', name: '🎵 Música' },
@@ -403,6 +405,7 @@ export const SCENES = [
   },
   { cat: 'classic', id: 'police', name: '🚨 Polícia', run: (t) => ({ hue: Math.floor(t * 3) % 2 ? 240 : 0, sat: 1, bri: 100 }) },
   { cat: 'classic', id: 'party', name: '🎉 Festa', run: (t) => ({ hue: Math.floor(Math.abs(Math.sin(Math.floor(t * 2.5) * 999)) * 12) * 30, sat: 1, bri: 100 }) },
+  ...THEMES,
 ];
 
 /**
@@ -581,6 +584,7 @@ export class SceneRunner {
     this.audioSource = null;
     this.palette = null; // preenchido pelo módulo do Spotify
     this.trigger = null;
+    this.themeOpts = { speed: 1, level: 1, events: 1 }; // o app troca pelos sliders dos temas
   }
 
   async start(scene, getBase) {
@@ -602,11 +606,13 @@ export class SceneRunner {
     let t = 0;
     let last = performance.now();
     const t0 = last;
-    this.timer = makeClock(TICK_MS, () => {
+    const fadeS = scene.fade ?? FADE_S;
+    this.timer = makeClock(scene.tick ?? TICK_MS, () => {
       const now = performance.now();
       const dt = (now - last) / 1000;
       last = now;
-      t += dt * (scene.realTime ? 1 : this.speed);
+      const opt = this.themeOpts; // temas: velocidade, intensidade e eventos têm sliders próprios
+      t += dt * (scene.realTime ? 1 : scene.themed ? opt.speed : this.speed);
       const audio = this.audio?.read() ?? null;
       let frame;
       if (this.trigger) {
@@ -623,13 +629,14 @@ export class SceneRunner {
         }
       } else {
         const snd = this.soundState?.() ?? null; // { energy, thunder } quando o som ambiente toca
-        frame = scene.run(t, { base: getBase(), rnd: Math.random, audio, palette: this.palette, mem, snd, screen: this.screen });
+        frame = scene.run(t, { base: getBase(), rnd: Math.random, audio, palette: this.palette, mem, snd, screen: this.screen, opt, level: opt.level });
+        if (frame && scene.themed && frame.bri !== undefined) frame = { ...frame, bri: frame.bri * opt.level };
         if (frame && !frame.off) this.lastFrame = { ...frame, sfx: undefined };
       }
       if (frame?.sfx) this.onSfx?.(frame.sfx);
       // TROCA SUAVE: nos primeiros FADE_S a luz desliza da cena anterior para a
       // nova (cenas de música não, para a batida já sair certa)
-      const k = (now - t0) / 1000 / FADE_S;
+      const k = (now - t0) / 1000 / fadeS;
       if (frame && !frame.off && from && k < 1 && !this.trigger && !scene.audio) frame = blend(from, normalize(frame), k, this.defaultBri?.());
       if (frame) this.output(frame.off ? frame : normalize(frame));
     });

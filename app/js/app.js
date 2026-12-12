@@ -27,6 +27,7 @@ const DEFAULTS = {
   favs: [],
   soundExtras: {}, // camadas opcionais ligadas: { tavern_voices: true, ... }
   intensity: 1, // eventos de som: 0,5 baixa · 1 média · 1,8 alta
+  themeSpeed: 50, themeIntensity: 100, themeEvents: 50, // sliders dos temas de fogo e ambiente
 };
 const saved = JSON.parse(localStorage.getItem('led-state') || '{}');
 const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer } };
@@ -372,7 +373,22 @@ function renderCat() {
   for (const b of scenesBox.children) b.hidden = b.dataset.cat !== state.sceneCat;
   $('triggers-box').hidden = state.sceneCat !== 'rpg';
   $('spotify-box').hidden = state.sceneCat !== 'music';
+  $('theme-box').hidden = !['fire', 'ambient'].includes(state.sceneCat);
 }
+
+// sliders dos temas: 50 = normal; velocidade e eventos vão de 0,25x a 4x
+const x2 = (v) => 2 ** ((v - 50) / 25);
+function applyThemeOpts() {
+  scenes.themeOpts = { speed: x2(state.themeSpeed), level: state.themeIntensity / 100, events: x2(state.themeEvents) };
+  $('theme-speed-out').textContent = `${x2(state.themeSpeed).toFixed(1)}x`;
+  $('theme-intensity-out').textContent = `${state.themeIntensity}%`;
+  $('theme-events-out').textContent = `${x2(state.themeEvents).toFixed(1)}x`;
+}
+for (const [id, key] of [['theme-speed', 'themeSpeed'], ['theme-intensity', 'themeIntensity'], ['theme-events', 'themeEvents']]) {
+  $(id).value = state[key];
+  $(id).addEventListener('input', (e) => { state[key] = Number(e.target.value); applyThemeOpts(); save(); });
+}
+applyThemeOpts();
 
 for (const def of TRIGGERS) {
   const b = document.createElement('button');
