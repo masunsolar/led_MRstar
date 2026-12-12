@@ -9,12 +9,12 @@
  *   hue 0-360 (vermelho 0, laranja ~25, amarelo ~45, verde 120, azul 220)
  *   sat 0-1 (0 = branco), bri 0-100
  *
+ * (Fogo: veja fire() abaixo, que explica ritmo, cor, piso e eventos.)
  * 1. BRILHO: ruído suave (noise), não Math.random puro. noise(t * rapidez)
  *    devolve 0..1 sem saltos; somar 2 ou 3 ruídos de rapidez diferente
  *    (lento = respiração da chama, rápido = tremor) dá a chama natural.
- * 2. COR: fogo entre hue 6 e 24 (vermelho -> laranja), sempre saturado.
- *    Quanto mais fraca a chama, mais vermelha; amarelo (~26) só nos picos.
- *    Brilho passa pela curva do olho (eye): veja flame() abaixo.
+ * 2. COR: fogo entre hue 3 e ~27 (vermelho -> laranja), sempre saturado;
+ *    a explicação completa do fogo está em fire(), mais abaixo.
  * 3. EVENTOS (faísca, relâmpago, clarão da brasa, lâmpada caindo):
  *    every(mem, nome, t, média) sorteia o próximo instante em torno da
  *    "média" em segundos (dividida pelo slider de eventos) e devolve true
@@ -65,26 +65,63 @@ function hsv(r, g, b) {
 }
 
 /**
- * Chama base. Devolve { hue, sat, bri } já com:
- *  - v 0..1 = "força" da chama: respiração lenta bem visível + tremor rápido,
- *    com quedas curtas e fundas (até ~25 % do brilho que a gente enxerga);
- *  - COR pela força: chama fraca = vermelho (hue ~4), média = laranja
- *    (h1..h2), e só nos picos encosta no amarelo (hue ~26) por um instante.
- *    Na fita RGB o verde é forte demais, então hue acima de ~25 já parece
- *    amarelo-esverdeado: por isso o fogo mora entre 6 e 24;
- *  - CURVA DO OLHO: o olho não vê brilho em linha reta. Mandamos
- *    100 * (pct/100)^2, assim uma queda de 100 para 50 % parece queda mesmo.
+ * FOGO DE VERDADE (o "motor" das chamas). Cada chama guarda o seu estado em st.
+ *
+ * 1. RITMO: o tremor de uma chama real fica entre 1 e 4 Hz, com mais força nas
+ *    frequências baixas (espectro 1/f). Somamos 3 ruídos (0,5 · 1,1 · 2,3 Hz,
+ *    cada um mais fraco que o anterior) e NADA acima de ~4 Hz: na fita isso
+ *    viraria degrau. Esse ruído não vai direto para a luz: ele EMPURRA uma
+ *    mola amortecida (hz = frequência natural, zeta = amortecimento). A mola
+ *    passa um pouco do ponto e volta: é o "lambe e volta" da labareda.
+ * 2. COR PRESA AO BRILHO, COM ATRASO: chama forte = laranja/amarelo, fraca =
+ *    vermelho fundo. A cor segue o brilho com ~220 ms de atraso (o calor
+ *    demora a mudar). Na fita RGB o verde é forte, então hue > ~25 já parece
+ *    amarelo: o fogo mora entre 3 e ~27.
+ * 3. PISO DE BRASA: nas quedas o brilho nunca passa de "floor" (~13 %, vermelho
+ *    escuro): o fogo afunda, mas não apaga.
+ * 4. VIDA EM MINUTOS: uma deriva bem lenta (~4 min) faz o fogo crescer e
+ *    diminuir; eventos raros: "lenha acomodando" (queda de 30-40 % que volta
+ *    em 2-4 s) e "labareda" (sobe em 1-2 s e fica mais amarela). As médias
+ *    (settle, flare, em segundos) são divididas pelo slider "Eventos raros".
+ * 5. ESTALO DO SOM: com o som ambiente ligado, cada estalo forte da lareira
+ *    marca st.crackAt e a luz dá um clarão curtíssimo.
  */
-function flame(t, n, { lo = 40, hi = 100, slow = 0.6, fast = 4, h1 = 10, h2 = 20, peak = 26 }) {
-  let v = 0.6 * N[n](t * slow) + 0.3 * N[n + 1](t * fast) + 0.1 * N[n + 2](t * fast * 2.3);
-  v = clamp((v - 0.2) / 0.65); // espalha: a respiração vai do quase apagado ao pico
-  const d = N[n + 2](t * 1.7); // queda curta e funda
-  if (d > 0.85) v *= lerp(1, 0.5, clamp((d - 0.85) / 0.08));
-  const hue = v < 0.25 ? lerp(4, h1, v / 0.25) : v < 0.9 ? lerp(h1, h2, (v - 0.25) / 0.65) : lerp(h2, peak, (v - 0.9) / 0.1);
-  return { hue, sat: 1, bri: eye(lerp(lo, hi, v)) };
+function fire(t, st, opt, { n = 0, hz = 2.2, zeta = 0.35, amp = 1, floor = 13, hi = 100, h2 = 20, peak = 27, life = true, settle = 45, flare = 30 } = {}) {
+  const dt = clamp(t - (st.t ?? t), 0, 0.1);
+  st.t = t;
+  // ruído 1/f limitado a ~2,3 Hz, centrado em 0
+  const x = 0.6 + 0.42 * amp * (1.1 * (N[n](t * 0.5) - 0.5) + 0.65 * (N[n + 1](t * 1.1) - 0.5) + 0.35 * (N[n + 2](t * 2.3) - 0.5));
+  // mola amortecida empurrada pelo ruído (4 passos por quadro para ficar estável)
+  const w = 2 * Math.PI * hz;
+  st.y ??= x; st.vel ??= 0;
+  for (let i = 0, h = dt / 4; i < 4; i++) {
+    st.vel += (w * w * (x - st.y) - 2 * zeta * w * st.vel) * h;
+    st.y += st.vel * h;
+  }
+  // vida do fogo e eventos raros
+  const grow = life ? 0.82 + 0.3 * N[n + 3](t / 240) : 1;
+  if (settle && every(st, 'settleNext', t, settle, opt)) { st.settleAt = t; st.settleDepth = 0.3 + 0.1 * Math.random(); }
+  const dip = st.settleAt === undefined ? 1 : 1 - st.settleDepth * Math.exp(-(t - st.settleAt) / 1);
+  if (flare && every(st, 'flareNext', t, flare, opt)) { st.flareAt = t; st.flareDur = 1 + Math.random(); }
+  const fp = st.flareAt === undefined ? 1 : (t - st.flareAt) / st.flareDur;
+  const fl = fp < 1 ? Math.sin(Math.PI * fp) : 0;
+  const crack = st.crackAt === undefined ? 0 : Math.exp(-Math.max(0, t - st.crackAt) / 0.08);
+  const v = clamp(st.y * grow * dip * (1 + 0.35 * fl) + 0.3 * crack, 0, 1.2);
+  // cor segue o brilho com atraso de ~220 ms
+  st.hv ??= v;
+  st.hv += (v - st.hv) * (1 - Math.exp(-dt / 0.22));
+  const hv = clamp(st.hv, 0, 1.2);
+  const hue = 3 + (h2 - 3) * Math.min(1, hv) ** 1.3 + (peak - h2) * clamp((hv - 0.9) / 0.25) + 5 * fl + 4 * crack;
+  return { hue: Math.min(hue, peak + 2), sat: 1, bri: floor + (hi - floor) * Math.min(1, v) ** 1.8 };
 }
 /** Curva de percepção: pct 0-100 que você quer VER -> brilho a mandar. */
 const eye = (pct) => 100 * (pct / 100) ** 2;
+/** Estalo do som da lareira -> clarão curto em todas as chamas do tema. */
+const crackle = (ev, { mem }) => {
+  if (ev.type !== 'crackle') return null;
+  for (const st of Object.values(mem)) if (st && typeof st === 'object' && 't' in st) st.crackAt = st.t;
+  return null; // o próximo quadro (40 ms) já mostra o clarão
+};
 /* ---------------- temas ---------------- */
 // tick 40 ms = 25 quadros/s; fade 0,4 s na troca de tema
 const T = (cat, id, name, run, extra = {}) => ({ cat, id, name, run, themed: true, tick: 40, fade: 0.4, ...extra });
@@ -96,55 +133,65 @@ export const THEME_CATEGORIES = [
 
 export const THEMES = [
   /* ---------------- Fogo e chama ---------------- */
-  T('fire', 'th-hearth', '🪵 Lareira', (t) => flame(t, 0, { lo: 35, hi: 100, h1: 12, h2: 21 })),
+  T('fire', 'th-hearth', '🪵 Lareira', (t, { mem, opt }) => fire(t, mem.f ??= {}, opt, { n: 0, h2: 21 }),
+    { sound: ['hearth'], onSound: crackle }),
 
   T('fire', 'th-bonfire', '🔥 Fogueira', (t, { mem, opt }) => {
-    // mais alta e irregular que a lareira, em ondas lentas, mais laranja
-    const f = flame(t, 3, { lo: 25, hi: 100, fast: 5, h1: 13, h2: 22, peak: 27 });
-    f.bri *= 0.45 + 0.55 * N[9](t * 0.15);
+    // mais alta, irregular e laranja que a lareira; labaredas mais frequentes e faíscas
+    const f = fire(t, mem.f ??= {}, opt, { n: 3, hz: 1.8, zeta: 0.28, amp: 1.25, h2: 23, peak: 28, flare: 15, settle: 35 });
     if (every(mem, 'spark', t, 4, opt)) mem.sparkAt = t;
-    const s = pulse(mem, 'spark', t, 0.06); // faísca: estouro amarelo curtíssimo
-    return s > 0.05 ? { hue: lerp(f.hue, 28, s), sat: 1, bri: lerp(f.bri, 100, s) } : f;
-  }),
+    const s = pulse(mem, 'spark', t, 0.08); // faísca: estouro amarelo curto
+    return s > 0.05 ? { hue: lerp(f.hue, 27, s), sat: 1, bri: lerp(f.bri, 100, s) } : f;
+  }, { sound: ['camp'], onSound: crackle }),
 
-  T('fire', 'th-candle', '🕯️ Vela', (t) => {
-    const v = 0.7 * N[4](t * 0.35) + 0.3 * N[6](t * 1.3);
-    return { hue: lerp(14, 22, v), sat: 1, bri: eye(38 + 22 * v) };
+  T('fire', 'th-candle', '🕯️ Vela', (t, { mem, opt }) => {
+    // quase parada; de vez em quando uma "tremida" de 0,5-1 s
+    if (every(mem, 'shiverNext', t, 9, opt)) { mem.shiverAt = t; mem.shiverDur = 0.5 + 0.5 * Math.random(); }
+    const sp = mem.shiverAt === undefined ? 1 : (t - mem.shiverAt) / mem.shiverDur;
+    const shiver = sp < 1 ? Math.sin(Math.PI * sp) * (N[7](t * 3.5) - 0.5) * 0.5 : 0;
+    const v = clamp(0.75 + 0.22 * (N[4](t * 0.25) - 0.5) + 0.05 * (N[6](t * 0.9) - 0.5) + shiver);
+    return { hue: 14 + 7 * v, sat: 1, bri: eye(30 + 30 * v) };
   }),
 
   T('fire', 'th-candle-wind', '🕯️ Vela com vento', (t, { mem, opt }) => {
-    if (every(mem, 'gust', t, 7, opt)) mem.gustAt = t;
-    const g = pulse(mem, 'gust', t, 1.2); // rajada: a chama dança forte, encolhe e volta
-    const v = clamp(0.7 * N[4](t * 0.35) + 0.3 * N[6](t * 1.3) + g * (N[7](t * 9) - 0.65) * 1.6);
-    return { hue: lerp(14, 22, v), sat: 1, bri: eye(30 + 30 * v) };
+    // vela, mas o vento entra: a chama encolhe, dança e volta (mola pouco amortecida)
+    if (every(mem, 'gustNext', t, 6, opt)) mem.gustAt = t;
+    const g = pulse(mem, 'gust', t, 1.4);
+    const f = fire(t, mem.f ??= {}, opt, { n: 5, hz: 1.2 + 1.5 * g, zeta: 0.25, amp: 0.4 + 1.4 * g, floor: 10, hi: 55, h2: 21, peak: 23, life: false, settle: 0, flare: 0 });
+    return { ...f, hue: 14 + 7 * clamp((f.bri - 10) / 45), bri: f.bri * (1 - 0.35 * g * N[8](t * 2)) };
   }),
 
-  T('fire', 'th-lantern', '🏮 Lampião', (t) => ({ hue: 18 + 2 * N[8](t * 0.3), sat: 1, bri: eye(70 + 4 * N[8](t * 0.3) + 3 * N[9](t * 6)) })),
+  T('fire', 'th-lantern', '🏮 Lampião', (t) => ({ hue: 18 + N[8](t * 0.2), sat: 1, bri: eye(72 + 2 * N[8](t * 0.2) + 1.2 * N[9](t * 2.5)) })),
 
-  T('fire', 'th-torches', '🔦 Tochas', (t) => {
-    // 4 tochas, cada uma com o seu ritmo; a fita mostra a soma delas
-    const f = [0, 2, 4, 6].map((n, i) => flame(t * (0.8 + 0.15 * i), n, { lo: 30, hi: 100, h1: 11, h2: 20 }));
+  T('fire', 'th-torches', '🔦 Tochas', (t, { mem, opt }) => {
+    // 4 tochas, cada uma com o seu ritmo e a sua vida; a fita mostra a soma delas
+    const f = [0, 2, 4, 6].map((n, i) => fire(t, mem[`f${i}`] ??= {}, opt, { n, hz: 1.8 + 0.3 * i, h2: 20, settle: 90, flare: 60 }));
     return { hue: f.reduce((s, x) => s + x.hue, 0) / 4, sat: 1, bri: f.reduce((s, x) => s + x.bri, 0) / 4 };
   }),
 
   T('fire', 'th-embers', '♨️ Brasas', (t, { mem, opt }) => {
-    if (every(mem, 'flare', t, 6, opt)) mem.flareAt = t;
-    const fl = pulse(mem, 'flare', t, 0.8); // carvão "respira" e clareia
-    return { hue: lerp(2 + 4 * N[0](t * 0.2), 10, fl), sat: 1, bri: eye(14 + 8 * N[1](t * 0.3) + 35 * fl) };
+    // respiração muito lenta, vermelho escuro; às vezes o carvão "acorda"
+    if (every(mem, 'flareNext', t, 8, opt)) mem.flareAt = t;
+    const fp = mem.flareAt === undefined ? 1 : (t - mem.flareAt) / 2.5;
+    const fl = fp < 1 ? Math.sin(Math.PI * fp) ** 2 : 0; // acorda e volta devagar, sem degrau
+    const breath = 0.5 - 0.5 * Math.cos(t * 0.5) * (0.7 + 0.3 * N[0](t * 0.05));
+    return { hue: 1 + 4 * breath + 7 * fl, sat: 1, bri: 8 + 8 * breath + 25 * fl };
   }),
 
   /* ---------------- Medieval e RPG ---------------- */
-  T('ambient', 'th-dungeon', '🗝️ Masmorra', (t) => {
+  T('ambient', 'th-dungeon', '🗝️ Masmorra', (t, { mem, opt }) => {
     // fundo azul frio quase apagado; a tocha distante aparece e some devagar
     const cold = { hue: 215, sat: 0.7, bri: 5 + 2 * N[2](t * 0.2) };
-    const torch = flame(t, 5, { lo: 25, hi: 45, h1: 10, h2: 18 });
+    const torch = fire(t, mem.f ??= {}, opt, { n: 5, floor: 6, hi: 22, h2: 18, settle: 0, flare: 0 });
+    torch.hue = Math.max(torch.hue, 14); // tocha longe: laranja, senão a mistura com o azul vira roxo
     return mix(cold, torch, 0.35 + 0.35 * N[10](t * 0.05));
   }),
 
-  T('ambient', 'th-tavern', '🍺 Taverna', (t) => {
-    const f = flame(t * 0.6, 1, { lo: 45, hi: 75, slow: 0.4, fast: 2.5, h1: 10, h2: 20, peak: 22 });
-    return { ...f, bri: f.bri * (0.8 + 0.2 * N[11](t * 0.08)) };
-  }),
+  T('ambient', 'th-tavern', '🍺 Taverna', (t, { mem, opt }) => {
+    // muitas velas e uma lareira: mais calmo e mais baixo
+    const f = fire(t, mem.f ??= {}, opt, { n: 1, hz: 1.2, zeta: 0.5, amp: 0.6, floor: 18, hi: 58, h2: 19, peak: 21, settle: 70, flare: 60 });
+    return { ...f, bri: f.bri * (0.85 + 0.15 * N[11](t * 0.05)) };
+  }, { sound: ['hearth'], onSound: crackle }),
   T('ambient', 'th-castle-moon', '🏰 Luar de castelo', (t) => ({ hue: 222, sat: 0.55, bri: 7 + 3 * (0.5 - 0.5 * Math.cos(t * 0.8)) })),
 
   T('ambient', 'th-alchemy', '⚗️ Laboratório alquímico', (t) => {

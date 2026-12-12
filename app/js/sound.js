@@ -847,6 +847,7 @@ export class SoundEngine {
         tt += rand(0.01, 0.05);
       }
       if (Math.random() < 0.08) this.burst(dest, tt, { kind: 'pink', freq: rand(200, 500), q: 2, vol: 0.5, len: 0.05, attack: 0.002 }); // "poc"
+      if (n >= 5) this.emitLight(t, { type: 'crackle' }); // estalo forte: os temas de fogo dão um clarão curto
       return t + rand(0.05, 0.6);
     });
   }
