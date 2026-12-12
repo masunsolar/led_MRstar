@@ -133,6 +133,12 @@ export const THEMES = [
     return { hue: lerp(2 + 4 * N[0](t * 0.2), 10, fl), sat: 1, bri: eye(14 + 8 * N[1](t * 0.3) + 35 * fl) };
   }),
 
+  // VELAS ANDANDO: usam o efeito de fábrica "Running" (1 LED aceso a cada ~5,
+  // andando devagar). O app liga o efeito e depois só manda BRILHO com o
+  // tremor da chama; mandar cor desligaria o efeito. A cor aqui é só para a tela.
+  T('fire', 'th-walk-candles', '🕯️ Velas andando', (t) => ({ ...flame(t, 1, { lo: 40, hi: 100 }), hue: 45 }), { effect: 87 }), // Yellow running
+  T('fire', 'th-walk-torches', '🔥 Tochas andando', (t) => ({ ...flame(t, 4, { lo: 40, hi: 100, fast: 5 }), hue: 5 }), { effect: 85 }), // Green running: sai vermelho na fita GRB
+
   /* ---------------- Medieval e RPG ---------------- */
   T('ambient', 'th-dungeon', '🗝️ Masmorra', (t) => {
     // fundo azul frio quase apagado; a tocha distante aparece e some devagar

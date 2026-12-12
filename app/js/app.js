@@ -245,6 +245,11 @@ function applySleep() {
 const scenes = new SceneRunner((f0) => {
   if (f0.off) { setPower(false); return; } // cena "Dormir" terminou
   const f = sleepify(f0);
+  // temas sobre efeito de fábrica (velas/tochas andando): só brilho; mandar cor desligaria o efeito
+  if (scenes.current?.effect && !scenes.trigger) {
+    if (f.bri !== undefined) sendIfNew(P.brightness(f.bri));
+    return;
+  }
   // brilho ANTES da cor: na batida, o que o olho sente primeiro é o estouro de luz
   if (f.bri !== undefined) sendIfNew(P.brightness(f.bri));
   sendIfNew(P.color(f.hue, f.sat, state.order));
@@ -383,6 +388,14 @@ function applyThemeOpts() {
   $('theme-speed-out').textContent = `${x2(state.themeSpeed).toFixed(1)}x`;
   $('theme-intensity-out').textContent = `${state.themeIntensity}%`;
   $('theme-events-out').textContent = `${x2(state.themeEvents).toFixed(1)}x`;
+  if (scenes.current?.effect) conn.send(P.speed(effectSpeed())); // velas andando: o slider muda o passo do efeito
+}
+// Velocidade do efeito de fábrica (opcode 08). A documentação diz 1 = mais lento.
+// shortcut: se na fita 100 for o mais lento, troque SLOWEST_IS_HIGH para true.
+const SLOWEST_IS_HIGH = false;
+function effectSpeed() {
+  const v = 1 + Math.round((state.themeSpeed / 100) * 49); // usa só a metade lenta: 1..50
+  return SLOWEST_IS_HIGH ? 101 - v : v;
 }
 for (const [id, key] of [['theme-speed', 'themeSpeed'], ['theme-intensity', 'themeIntensity'], ['theme-events', 'themeEvents']]) {
   $(id).value = state[key];
@@ -416,6 +429,11 @@ for (const sc of SCENES) {
       if (!sc.audio) scenes.stopAudio(); // cena sem som: encerra a captura de áudio
       if (sc.needsSpotify) startSpotify();
       await scenes.start(sc, () => ({ hue: state.hue, sat: state.sat }));
+      if (sc.effect) { // liga o efeito de fábrica; daqui em diante a cena só mexe no brilho
+        conn.send(P.effect(sc.effect));
+        conn.send(P.speed(effectSpeed()));
+        delete lastSceneCmd[4]; // ao sair, a próxima cena manda a cor de novo
+      }
       syncSound(); // o clique conta como "gesto do usuário": o navegador libera o áudio
       renderAudio();
       state.scene = sc.id;
