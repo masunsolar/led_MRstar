@@ -12,8 +12,9 @@
  * 1. BRILHO: ruído suave (noise), não Math.random puro. noise(t * rapidez)
  *    devolve 0..1 sem saltos; somar 2 ou 3 ruídos de rapidez diferente
  *    (lento = respiração da chama, rápido = tremor) dá a chama natural.
- * 2. COR: fogo fica entre hue ~22 e ~38 (≈ 2000-2700 K). Um ruído BEM lento
- *    acima de 0,85 puxa a cor para o vermelho: raro e passageiro.
+ * 2. COR: fogo entre hue 6 e 24 (vermelho -> laranja), sempre saturado.
+ *    Quanto mais fraca a chama, mais vermelha; amarelo (~26) só nos picos.
+ *    Brilho passa pela curva do olho (eye): veja flame() abaixo.
  * 3. EVENTOS (faísca, relâmpago, clarão da brasa, lâmpada caindo):
  *    every(mem, nome, t, média) sorteia o próximo instante em torno da
  *    "média" em segundos (dividida pelo slider de eventos) e devolve true
@@ -64,16 +65,26 @@ function hsv(r, g, b) {
 }
 
 /**
- * Chama base: brilho entre lo e hi (40-100 % do jeito que o pedido descreve),
- * com respiração lenta + tremor rápido; quedas curtas aleatórias.
+ * Chama base. Devolve { hue, sat, bri } já com:
+ *  - v 0..1 = "força" da chama: respiração lenta bem visível + tremor rápido,
+ *    com quedas curtas e fundas (até ~25 % do brilho que a gente enxerga);
+ *  - COR pela força: chama fraca = vermelho (hue ~4), média = laranja
+ *    (h1..h2), e só nos picos encosta no amarelo (hue ~26) por um instante.
+ *    Na fita RGB o verde é forte demais, então hue acima de ~25 já parece
+ *    amarelo-esverdeado: por isso o fogo mora entre 6 e 24;
+ *  - CURVA DO OLHO: o olho não vê brilho em linha reta. Mandamos
+ *    100 * (pct/100)^2, assim uma queda de 100 para 50 % parece queda mesmo.
  */
-function flame(t, n, { lo = 40, hi = 100, slow = 0.7, fast = 4, h1 = 24, h2 = 36 }) {
-  const b = 0.55 * N[n](t * slow) + 0.35 * N[n + 1](t * fast) + 0.1 * N[n + 2](t * fast * 2.3);
-  const dip = N[n + 2](t * 1.7) > 0.88 ? 0.6 : 1; // queda curta
-  const red = clamp((N[n + 3](t * 0.07) - 0.85) / 0.1); // raro: puxa para o vermelho
-  return { hue: lerp(lerp(h1, h2, N[n + 1](t * 0.9)), 8, red), sat: 1 - 0.1 * b, bri: lerp(lo, hi, b) * dip };
+function flame(t, n, { lo = 40, hi = 100, slow = 0.6, fast = 4, h1 = 10, h2 = 20, peak = 26 }) {
+  let v = 0.6 * N[n](t * slow) + 0.3 * N[n + 1](t * fast) + 0.1 * N[n + 2](t * fast * 2.3);
+  v = clamp((v - 0.2) / 0.65); // espalha: a respiração vai do quase apagado ao pico
+  const d = N[n + 2](t * 1.7); // queda curta e funda
+  if (d > 0.85) v *= lerp(1, 0.5, clamp((d - 0.85) / 0.08));
+  const hue = v < 0.25 ? lerp(4, h1, v / 0.25) : v < 0.9 ? lerp(h1, h2, (v - 0.25) / 0.65) : lerp(h2, peak, (v - 0.9) / 0.1);
+  return { hue, sat: 1, bri: eye(lerp(lo, hi, v)) };
 }
-
+/** Curva de percepção: pct 0-100 que você quer VER -> brilho a mandar. */
+const eye = (pct) => 100 * (pct / 100) ** 2;
 /* ---------------- temas ---------------- */
 // tick 40 ms = 25 quadros/s; fade 0,4 s na troca de tema
 const T = (cat, id, name, run, extra = {}) => ({ cat, id, name, run, themed: true, tick: 40, fade: 0.4, ...extra });
@@ -85,53 +96,55 @@ export const THEME_CATEGORIES = [
 
 export const THEMES = [
   /* ---------------- Fogo e chama ---------------- */
-  T('fire', 'th-hearth', '🪵 Lareira', (t) => flame(t, 0, { lo: 45, hi: 100, h1: 26, h2: 38 })),
+  T('fire', 'th-hearth', '🪵 Lareira', (t) => flame(t, 0, { lo: 35, hi: 100, h1: 12, h2: 21 })),
 
   T('fire', 'th-bonfire', '🔥 Fogueira', (t, { mem, opt }) => {
-    // ondas lentas que sobem e descem + chama mais irregular e mais laranja
-    const f = flame(t, 3, { lo: 35, hi: 100, fast: 5, h1: 18, h2: 30 });
-    f.bri *= 0.55 + 0.45 * N[9](t * 0.18);
+    // mais alta e irregular que a lareira, em ondas lentas, mais laranja
+    const f = flame(t, 3, { lo: 25, hi: 100, fast: 5, h1: 13, h2: 22, peak: 27 });
+    f.bri *= 0.45 + 0.55 * N[9](t * 0.15);
     if (every(mem, 'spark', t, 4, opt)) mem.sparkAt = t;
-    const s = pulse(mem, 'spark', t, 0.06); // faísca: um estouro curtíssimo
-    return s > 0.05 ? { hue: 40, sat: lerp(f.sat, 0.45, s), bri: lerp(f.bri, 100, s) } : f;
+    const s = pulse(mem, 'spark', t, 0.06); // faísca: estouro amarelo curtíssimo
+    return s > 0.05 ? { hue: lerp(f.hue, 28, s), sat: 1, bri: lerp(f.bri, 100, s) } : f;
   }),
 
-  T('fire', 'th-candle', '🕯️ Vela', (t) => ({ hue: 30 + 4 * N[4](t * 0.5), sat: 0.92, bri: 32 + 14 * N[5](t * 0.4) + 4 * N[6](t * 1.5) })),
+  T('fire', 'th-candle', '🕯️ Vela', (t) => {
+    const v = 0.7 * N[4](t * 0.35) + 0.3 * N[6](t * 1.3);
+    return { hue: lerp(14, 22, v), sat: 1, bri: eye(38 + 22 * v) };
+  }),
 
   T('fire', 'th-candle-wind', '🕯️ Vela com vento', (t, { mem, opt }) => {
     if (every(mem, 'gust', t, 7, opt)) mem.gustAt = t;
-    const g = pulse(mem, 'gust', t, 1.2); // rajada: a chama dança forte e volta
-    const tremor = g * (N[7](t * 9) - 0.5) * 40;
-    return { hue: 30 + 4 * N[4](t * 0.5) - 6 * g, sat: 0.92, bri: 32 + 14 * N[5](t * 0.4) + tremor };
+    const g = pulse(mem, 'gust', t, 1.2); // rajada: a chama dança forte, encolhe e volta
+    const v = clamp(0.7 * N[4](t * 0.35) + 0.3 * N[6](t * 1.3) + g * (N[7](t * 9) - 0.65) * 1.6);
+    return { hue: lerp(14, 22, v), sat: 1, bri: eye(30 + 30 * v) };
   }),
 
-  T('fire', 'th-lantern', '🏮 Lampião', (t) => ({ hue: 34, sat: 0.88, bri: 62 + 3 * N[8](t * 0.3) + 2 * N[9](t * 6) })),
+  T('fire', 'th-lantern', '🏮 Lampião', (t) => ({ hue: 18 + 2 * N[8](t * 0.3), sat: 1, bri: eye(70 + 4 * N[8](t * 0.3) + 3 * N[9](t * 6)) })),
 
   T('fire', 'th-torches', '🔦 Tochas', (t) => {
     // 4 tochas, cada uma com o seu ritmo; a fita mostra a soma delas
-    const f = [0, 2, 4, 6].map((n, i) => flame(t * (0.8 + 0.15 * i), n, { lo: 30, hi: 100, h1: 22, h2: 34 }));
+    const f = [0, 2, 4, 6].map((n, i) => flame(t * (0.8 + 0.15 * i), n, { lo: 30, hi: 100, h1: 11, h2: 20 }));
     return { hue: f.reduce((s, x) => s + x.hue, 0) / 4, sat: 1, bri: f.reduce((s, x) => s + x.bri, 0) / 4 };
   }),
 
   T('fire', 'th-embers', '♨️ Brasas', (t, { mem, opt }) => {
     if (every(mem, 'flare', t, 6, opt)) mem.flareAt = t;
     const fl = pulse(mem, 'flare', t, 0.8); // carvão "respira" e clareia
-    return { hue: lerp(6 + 10 * N[0](t * 0.2), 26, fl), sat: 1, bri: 4 + 6 * N[1](t * 0.3) + 35 * fl };
+    return { hue: lerp(2 + 4 * N[0](t * 0.2), 10, fl), sat: 1, bri: eye(14 + 8 * N[1](t * 0.3) + 35 * fl) };
   }),
 
   /* ---------------- Medieval e RPG ---------------- */
   T('ambient', 'th-dungeon', '🗝️ Masmorra', (t) => {
     // fundo azul frio quase apagado; a tocha distante aparece e some devagar
     const cold = { hue: 215, sat: 0.7, bri: 5 + 2 * N[2](t * 0.2) };
-    const torch = flame(t, 5, { lo: 8, hi: 22, h1: 20, h2: 30 });
+    const torch = flame(t, 5, { lo: 25, hi: 45, h1: 10, h2: 18 });
     return mix(cold, torch, 0.35 + 0.35 * N[10](t * 0.05));
   }),
 
   T('ambient', 'th-tavern', '🍺 Taverna', (t) => {
-    const f = flame(t * 0.6, 1, { lo: 30, hi: 60, slow: 0.4, fast: 2.5, h1: 26, h2: 36 });
+    const f = flame(t * 0.6, 1, { lo: 45, hi: 75, slow: 0.4, fast: 2.5, h1: 10, h2: 20, peak: 22 });
     return { ...f, bri: f.bri * (0.8 + 0.2 * N[11](t * 0.08)) };
   }),
-
   T('ambient', 'th-castle-moon', '🏰 Luar de castelo', (t) => ({ hue: 222, sat: 0.55, bri: 7 + 3 * (0.5 - 0.5 * Math.cos(t * 0.8)) })),
 
   T('ambient', 'th-alchemy', '⚗️ Laboratório alquímico', (t) => {
