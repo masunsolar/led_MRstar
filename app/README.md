@@ -106,6 +106,8 @@ Serviço `FFF0`, escrita em `FFF3`. O app só envia esses comandos. Ele nunca gr
 
 **Gatilhos de RPG** (na aba RPG): Relâmpago, Dano, Crítico, Cura, Bola de fogo, Teleporte, Veneno e Morte. São flashes curtos que passam por cima da cena atual e depois devolvem a ambientação. Use na hora do acerto crítico ou da magia do mago.
 
+**🎧 Music Sync** (cartão logo abaixo do Brilho): a fita pisca na batida ouvindo uma entrada de áudio que você escolhe (microfone, Mixagem estéreo ou VB-Cable), **sem compartilhar a tela**. Tem medidor de graves/médios/agudos, BPM, estilos Suave/Balada/Frenético (ou automático), sliders de sensibilidade, limiar, intervalo mínimo e comandos por segundo, e paleta pelo clima da música no Spotify. Explicação completa, passo a passo, em [MUSIC_SYNC.md](MUSIC_SYNC.md).
+
 **Música:**
 - **Áudio do PC** e **Batida** capturam o som que sai do computador (Spotify, YouTube, jogo) com `getDisplayMedia`. O navegador pede para compartilhar a tela: escolha **Tela inteira** e marque **Compartilhar áudio do sistema**. O vídeo é descartado na hora; só o som é analisado (FFT da Web Audio API). Essa é a sincronia de verdade com a batida, sem ruído da sala. Funciona no Chrome/Edge do Windows.
 - **Microfone**: o mesmo, ouvindo pelo mic. Útil no celular.

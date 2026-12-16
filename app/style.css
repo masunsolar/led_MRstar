@@ -161,3 +161,19 @@ pre#log {
 .panel-row input[type="range"]:disabled { opacity: .35; }
 .panel-row output { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .sound-panel .chip { margin-top: 6px; }
+
+/* Music Sync */
+.ms select { margin-bottom: 4px; }
+.btn.wide { width: 100%; margin: 8px 0 4px; }
+.ms-live { margin: 8px 0; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+.ms-meters { display: flex; flex-direction: column; gap: 6px; }
+.ms-bar { position: relative; height: 18px; background: #0b0c10; border-radius: 6px; overflow: hidden; }
+.ms-bar i { position: absolute; inset: 0 auto 0 0; width: 0; background: var(--accent); }
+#ms-bass { background: #ef5b5b; }
+#ms-mid { background: #f5b74e; }
+#ms-treble { background: #7aa2ff; }
+.ms-bar span { position: relative; padding-left: 8px; font-size: 11px; line-height: 18px; color: #fff; text-shadow: 0 0 3px #000; }
+.ms-stats { display: flex; align-items: center; gap: 12px; margin-top: 10px; font-size: 14px; }
+.ms-beat { width: 18px; height: 18px; border-radius: 50%; background: #333; transition: background .25s, transform .25s; }
+.ms-beat.on { background: var(--led); transform: scale(1.4); transition: none; }
+#ms-bpm { font-variant-numeric: tabular-nums; min-width: 70px; }

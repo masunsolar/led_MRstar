@@ -42,6 +42,60 @@
       <input type="range" id="brightness" min="1" max="100" value="100">
     </section>
 
+    <!-- Music Sync: a fita pisca na batida, ouvindo uma entrada de áudio (sem compartilhar tela) -->
+    <section class="card ms" id="ms-card">
+      <div class="row">
+        <span>🎧 Music Sync</span>
+        <button class="chip" id="ms-toggle">Abrir</button>
+      </div>
+      <div id="ms-panel" hidden>
+        <label class="row sub" for="ms-input"><span>Entrada de áudio</span>
+          <button class="chip" id="ms-refresh" title="Atualizar lista">↻</button></label>
+        <select id="ms-input"></select>
+        <p class="hint" id="ms-input-hint">Para o som do PC sem microfone: "Mixagem estéreo" (ative em Som &gt; Gravação) ou VB-Cable.</p>
+        <button class="btn wide" id="ms-start">▶ Iniciar Music Sync</button>
+
+        <div class="ms-live" id="ms-live" hidden>
+          <div class="ms-meters">
+            <div class="ms-bar"><i id="ms-bass"></i><span>Graves</span></div>
+            <div class="ms-bar"><i id="ms-mid"></i><span>Médios</span></div>
+            <div class="ms-bar"><i id="ms-treble"></i><span>Agudos</span></div>
+          </div>
+          <div class="ms-stats">
+            <span class="ms-beat" id="ms-beat"></span>
+            <b id="ms-bpm">— BPM</b>
+            <span id="ms-style"></span>
+          </div>
+          <p class="hint" id="ms-link"></p>
+          <p class="hint" id="ms-palette"></p>
+        </div>
+
+        <label class="row sub" for="ms-style-sel"><span>Estilo</span></label>
+        <select id="ms-style-sel">
+          <option value="auto">Automático (pelo BPM e pelos graves)</option>
+          <option value="balada">🌙 Balada: transições lentas</option>
+          <option value="suave">🌊 Suave</option>
+          <option value="frenetico">🔥 Frenético: troca de cor a cada batida forte</option>
+        </select>
+        <label class="row sub" for="ms-sens"><span>Sensibilidade</span><output id="ms-sens-out"></output></label>
+        <input type="range" id="ms-sens" min="0" max="100">
+        <label class="row sub" for="ms-thr"><span>Limiar da batida</span><output id="ms-thr-out"></output></label>
+        <input type="range" id="ms-thr" min="105" max="250" step="5">
+        <label class="row sub" for="ms-gap"><span>Intervalo mínimo entre batidas</span><output id="ms-gap-out"></output></label>
+        <input type="range" id="ms-gap" min="100" max="400" step="10">
+        <label class="row sub" for="ms-rate"><span>Comandos por segundo (Bluetooth)</span><output id="ms-rate-out"></output></label>
+        <input type="range" id="ms-rate" min="6" max="20">
+        <label class="row sub" for="ms-fft"><span>Tamanho da FFT</span></label>
+        <select id="ms-fft">
+          <option value="2048">2048: graves mais precisos (padrão)</option>
+          <option value="1024">1024: reage um pouco mais rápido</option>
+        </select>
+        <p class="hint">⏱️ Atraso realista: a luz sai uns 80 a 180 ms depois do som (captura + análise + espera
+          da vaga no Bluetooth + fita). Estrobo rápido (mais de ~6 piscadas por segundo) e chimbal não dão certo:
+          o Bluetooth não passa comandos suficientes. Detalhes no README.</p>
+      </div>
+    </section>
+
     <!-- Favoritos: cor + brilho + efeito/cena + som, salvos com um nome -->
     <section class="card">
       <div class="row"><span>⭐ Favoritos</span><button class="chip" id="btn-fav-save">+ Salvar atual</button></div>
