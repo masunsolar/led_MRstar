@@ -142,6 +142,30 @@ export class LedConnection extends EventTarget {
     this.pump();
   }
 
+  /**
+   * Escrita direta, SEM fila, para o Music Sync. Devolve false (e não envia)
+   * se a fita está desconectada ou se outra escrita está em andamento: quem
+   * chama tenta de novo no próximo quadro, já com a luz atualizada.
+   * Isso garante "nunca enviar um novo antes de o anterior terminar".
+   * quiet: não registra no log da tela (seriam 12 linhas por segundo).
+   */
+  async writeDirect(bytes, { quiet = false } = {}) {
+    if (!this.char || this.pumping) return false;
+    this.pumping = true; // trava também a fila normal enquanto escrevemos
+    try {
+      if (this.char.writeValueWithoutResponse) await this.char.writeValueWithoutResponse(bytes);
+      else await this.char.writeValueWithResponse(bytes);
+      if (!quiet) this.dispatchEvent(new CustomEvent('sent', { detail: bytes }));
+      return true;
+    } catch (e) {
+      this.log(`Falha ao enviar: ${e.message}`);
+      return false;
+    } finally {
+      this.pumping = false;
+      if (this.queue.size) this.pump(); // um comando manual chegou no meio: sai agora
+    }
+  }
+
   async pump() {
     if (this.pumping) return;
     this.pumping = true;

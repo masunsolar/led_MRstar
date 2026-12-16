@@ -17,6 +17,7 @@ import { SCENES, CATEGORIES, TRIGGERS, SceneRunner } from './scenes.js';
 import { SpotifyLink } from './spotify.js';
 import { SoundEngine, PANEL, mixGet, mixSet } from './sound.js';
 import { LightTimer } from './timer.js';
+import { BeatAnalyzer, MusicLight, LightSender, LINK, STYLES, listInputs, isLoopback, choosePalette } from './musicsync.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -28,9 +29,10 @@ const DEFAULTS = {
   soundExtras: {}, // camadas opcionais ligadas: { tavern_voices: true, ... }
   intensity: 1, // eventos de som: 0,5 baixa · 1 média · 1,8 alta
   themeSpeed: 50, themeIntensity: 100, themeEvents: 50, // sliders dos temas de fogo e ambiente
+  ms: { deviceId: '', sens: 60, thr: 1.3, gap: 200, rate: 12, style: 'auto', fft: 2048 }, // Music Sync
 };
 const saved = JSON.parse(localStorage.getItem('led-state') || '{}');
-const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer } };
+const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer }, ms: { ...DEFAULTS.ms, ...saved.ms } };
 const save = () => localStorage.setItem('led-state', JSON.stringify(state));
 
 const conn = new LedConnection();
@@ -117,6 +119,7 @@ function pickFromPointer(ev) {
   state.hue = (Math.atan2(y, x) * 180 / Math.PI + 90 + 360) % 360;
   state.sat = Math.min(1, Math.hypot(x, y) / r);
   state.effect = null;
+  stopMusicSync(false);
   stopScene();
   placeKnob();
   markEffect();
@@ -153,7 +156,7 @@ bright.addEventListener('input', () => {
 function renderPower() { $('btn-power').classList.toggle('on', state.on); }
 function setPower(on) {
   state.on = on;
-  if (!on) stopScene(); // cena mandando cor com a fita desligada não faz sentido
+  if (!on) { stopScene(); stopMusicSync(false); } // cena mandando cor com a fita desligada não faz sentido
   renderPower();
   save();
   conn.send(P.power(on));
@@ -168,6 +171,7 @@ for (const fx of P.EFFECTS) {
   b.dataset.id = fx.id;
   b.addEventListener('click', () => {
     state.effect = fx.id;
+    stopMusicSync(false);
     stopScene();
     save();
     markEffect();
@@ -182,6 +186,7 @@ function markEffect() {
 }
 $('btn-static').addEventListener('click', () => {
   state.effect = null;
+  stopMusicSync(false);
   stopScene();
   markEffect();
   sendColor(); // mandar uma cor tira a fita do modo efeito
@@ -235,7 +240,7 @@ function sleepify(f) {
 function applySleep() {
   const p = sleepProgress();
   sound.setVolume((state.volume / 100) * (1 - p));
-  if (p && state.on && !scenes.current) { // cor fixa: a cena não está mandando quadros, então mandamos aqui
+  if (p && state.on && !scenes.current && !ms.analyzer) { // cor fixa: a cena não está mandando quadros, então mandamos aqui
     const f = sleepify({ hue: state.hue, sat: state.sat });
     conn.send(P.color(f.hue, f.sat, state.order));
     conn.send(P.brightness(Math.round(f.bri)));
@@ -410,6 +415,7 @@ for (const sc of SCENES) {
   b.addEventListener('click', async () => {
     if (state.scene === sc.id) { stopScene(); restoreStatic(); return; } // 2º toque desliga
     try {
+      stopMusicSync(false); // Music Sync e cenas não dividem a fita
       if (!state.on) setPower(true);
       state.effect = null;
       conn.send(P.brightness(state.brightness)); // cenas sem brilho próprio usam o do slider
@@ -496,6 +502,159 @@ $('btn-spotify').addEventListener('click', async () => {
 spotify.handleRedirect()
   .then(() => { renderSpotify(); if (spotify.loggedIn) { state.sceneCat = 'music'; renderCat(); spotify.start(); } })
   .catch((e) => { $('spotify-text').textContent = e.message; log(`Spotify: ${e.message}`); });
+
+/* ---------------- Music Sync ---------------- */
+// Liga as 4 peças do musicsync.js: entrada -> análise -> luz -> Bluetooth.
+// Enquanto ele roda, nenhuma cena roda (os dois mandariam cor ao mesmo tempo).
+const ms = { analyzer: null, light: null, sender: new LightSender(conn, () => state.order), lastUi: 0 };
+window.fita.ms = ms; // para inspecionar no console (F12)
+
+async function fillInputs() {
+  let list = [];
+  try { list = await listInputs(); } catch (e) { log(`Entradas: ${e.message}`); }
+  const sel = $('ms-input');
+  sel.replaceChildren(new Option('Padrão do sistema', ''));
+  // sem permissão de microfone, o navegador esconde os nomes ("label" vazio)
+  const named = list.some((d) => d.label);
+  for (const [i, d] of list.entries()) {
+    if (d.deviceId === 'default') continue;
+    const name = d.label || `Entrada ${i + 1}`;
+    sel.add(new Option(isLoopback(name) ? `🔁 ${name} (som do PC)` : `🎤 ${name}`, d.deviceId));
+  }
+  sel.value = list.some((d) => d.deviceId === state.ms.deviceId) ? state.ms.deviceId : '';
+  $('ms-input-hint').textContent = named
+    ? 'Para o som do PC sem microfone: "Mixagem estéreo" (ative em Som > Gravação) ou VB-Cable.'
+    : 'Os nomes aparecem depois da 1ª vez que você permitir o acesso ao áudio.';
+}
+navigator.mediaDevices?.addEventListener?.('devicechange', fillInputs);
+$('ms-refresh').addEventListener('click', (e) => { e.preventDefault(); fillInputs(); });
+$('ms-input').addEventListener('change', (e) => {
+  state.ms.deviceId = e.target.value; save();
+  if (ms.analyzer) startMusicSync(); // troca a entrada na hora
+});
+$('ms-toggle').addEventListener('click', () => {
+  const open = $('ms-panel').hidden;
+  $('ms-panel').hidden = !open;
+  $('ms-toggle').textContent = open ? 'Fechar' : 'Abrir';
+  if (open) fillInputs();
+});
+
+// sliders: cada um grava no state e já vale para a análise em andamento
+const MS_SLIDERS = [
+  ['ms-sens', 'sens', (v) => v, (v) => `${v}`],
+  ['ms-thr', 'thr', (v) => v / 100, (v) => `${v.toFixed(2)}x a média`],
+  ['ms-gap', 'gap', (v) => v, (v) => `${v} ms`],
+  ['ms-rate', 'rate', (v) => v, (v) => `${v}/s (1 a cada ${Math.round(1000 / v)} ms)`],
+];
+function applyMsOpts() {
+  const a = ms.analyzer;
+  if (a) { a.sensitivity = state.ms.sens; a.threshold = state.ms.thr; a.minGapMs = state.ms.gap; }
+  LINK.maxPerSec = state.ms.rate;
+  if (ms.light) ms.light.styleKey = state.ms.style;
+}
+for (const [id, key, toVal, fmt] of MS_SLIDERS) {
+  const el = $(id);
+  el.value = key === 'thr' ? Math.round(state.ms.thr * 100) : state.ms[key];
+  $(`${id}-out`).textContent = fmt(state.ms[key]);
+  el.addEventListener('input', () => {
+    state.ms[key] = toVal(Number(el.value));
+    $(`${id}-out`).textContent = fmt(state.ms[key]);
+    save(); applyMsOpts();
+  });
+}
+$('ms-style-sel').value = state.ms.style;
+$('ms-style-sel').addEventListener('change', (e) => { state.ms.style = e.target.value; save(); applyMsOpts(); });
+$('ms-fft').value = String(state.ms.fft);
+$('ms-fft').addEventListener('change', (e) => { state.ms.fft = Number(e.target.value); save(); if (ms.analyzer) startMusicSync(); });
+
+/** Paleta base: Spotify (clima da música ou capa) ou a padrão. */
+function updateMsPalette() {
+  if (!ms.light) return;
+  const { palette, why } = choosePalette(spotify.loggedIn ? spotify.track : null, spotify.palette);
+  ms.light.setPalette(palette);
+  const t = spotify.loggedIn && spotify.track;
+  $('ms-palette').textContent = `🎨 ${why}${t ? ` · ${t.name} (${t.artist})` : spotify.loggedIn ? '' : ' (Spotify não conectado)'}`;
+}
+spotify.addEventListener('change', updateMsPalette);
+
+async function startMusicSync() {
+  const restarting = !!ms.analyzer;
+  ms.analyzer?.stop();
+  ms.analyzer = null;
+  if (!restarting) {
+    stopScene();
+    scenes.stopAudio(); // solta microfone/tela de alguma cena de música antiga
+    state.effect = null; markEffect();
+    if (!state.on) setPower(true);
+    ms.light = new MusicLight();
+  }
+  const a = new BeatAnalyzer();
+  a.fftSize = state.ms.fft;
+  try {
+    await a.start(state.ms.deviceId || undefined);
+  } catch (e) {
+    const why = e.name === 'NotAllowedError' ? 'Permissão de áudio negada (clique no cadeado da barra de endereço)'
+      : e.name === 'OverconstrainedError' || e.name === 'NotFoundError' ? 'Essa entrada de áudio não existe mais: escolha outra'
+        : e.message;
+    $('ms-input-hint').textContent = why;
+    log(`Music Sync: ${e.name}: ${e.message}`);
+    stopMusicSync(true);
+    return;
+  }
+  ms.analyzer = a;
+  ms.sender.reset();
+  applyMsOpts();
+  a.onEnded = () => { log('Music Sync: a entrada de áudio sumiu'); stopMusicSync(true); };
+  a.onFrame = onMusicFrame;
+  if (spotify.loggedIn) spotify.start();
+  updateMsPalette();
+  $('ms-start').textContent = '⏹ Voltar ao controle manual';
+  $('ms-start').classList.add('secondary');
+  $('ms-live').hidden = false;
+  $('ms-card').classList.add('active');
+  fillInputs(); // agora com permissão: os nomes das entradas aparecem
+}
+
+/** Para o Music Sync. restore = devolve a cor e o brilho manuais. */
+function stopMusicSync(restore) {
+  if (!ms.analyzer && !ms.light) return;
+  ms.analyzer?.stop();
+  ms.analyzer = null;
+  ms.light = null;
+  $('ms-start').textContent = '▶ Iniciar Music Sync';
+  $('ms-start').classList.remove('secondary');
+  $('ms-live').hidden = true;
+  $('ms-card').classList.remove('active');
+  placeKnob();
+  if (restore) restoreStatic();
+}
+$('ms-start').addEventListener('click', () => (ms.analyzer ? stopMusicSync(true) : startMusicSync()));
+
+/** Cada quadro da análise (~60/s): calcula a luz, oferece ao Bluetooth, atualiza a tela. */
+function onMusicFrame(a) {
+  const f = ms.light.update(a);
+  const bri = Math.max(1, Math.round(f.bri * state.brightness)); // o slider Brilho é o teto
+  ms.sender.offer({ hue: f.hue, sat: f.sat, bri }, a.beat, a.now);
+  if (a.beat) {
+    const dot = $('ms-beat');
+    dot.classList.add('on');
+    setTimeout(() => dot.classList.remove('on'), 90);
+  }
+  if (document.hidden) return; // minimizado: ninguém vê a tela, economiza CPU
+  $('ms-bass').style.width = `${a.bass * 100}%`;
+  $('ms-mid').style.width = `${a.mid * 100}%`;
+  $('ms-treble').style.width = `${a.treble * 100}%`;
+  document.documentElement.style.setProperty('--led', `hsl(${f.hue} 100% ${100 - f.sat * 50}%)`);
+  if (a.now - ms.lastUi < 250) return; // textos 4x/s bastam
+  ms.lastUi = a.now;
+  $('ms-bpm').textContent = a.bpm ? `${Math.round(a.bpm)} BPM` : '— BPM';
+  const st = STYLES[ms.light.active];
+  $('ms-style').textContent = `${st.name}${state.ms.style === 'auto' ? ' (auto)' : ''} · grave ${Math.round(a.bassShare * 100)}%`;
+  const s = ms.sender;
+  $('ms-link').textContent = conn.char
+    ? `📶 ${s.rate(a.now)} comandos/s · escrita ${Math.round(s.writeMs)} ms · batidas descartadas: ${s.dropped}`
+    : '📶 Fita desconectada: a análise roda, mas nada é enviado';
+}
 
 /* ---------------- timer ---------------- */
 const timer = new LightTimer(state.timer, (on, reason) => {
@@ -608,7 +767,8 @@ document.addEventListener('keydown', (e) => {
     state.sceneCat = CATEGORIES[(i + (k === 'arrowright' ? 1 : -1) + CATEGORIES.length) % CATEGORIES.length].id;
     save(); renderCat();
   } else if (k === 'escape') {
-    if (scenes.current) { stopScene(); restoreStatic(); }
+    if (ms.analyzer) stopMusicSync(true);
+    else if (scenes.current) { stopScene(); restoreStatic(); }
   } else return;
   e.preventDefault();
 });
