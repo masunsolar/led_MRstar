@@ -7,10 +7,10 @@
  * frequência e não quer ficar preso numa versão antiga.
  * Ao mudar a lista de arquivos, troque o número em CACHE.
  */
-const CACHE = 'fita-led-v23';
+const CACHE = 'fita-led-v24';
 const FILES = [
   './', 'index.html', 'style.css', 'manifest.webmanifest',
-  'js/app.js', 'js/musicsync.js', 'js/ble.js', 'js/protocol.js', 'js/scenes.js', 'js/themes.js', 'js/timer.js', 'js/spotify.js', 'js/sound.js', 'js/clock.js', 'js/native-ble.js',
+  'js/app.js', 'js/musicsync.js', 'js/ble.js', 'js/protocol.js', 'js/scenes.js', 'js/themes.js', 'js/timer.js', 'js/spotify.js', 'js/sound.js', 'js/clock.js', 'js/native-ble.js', 'js/twitch-bridge.js',
   'icons/icon.svg', 'icons/icon-192.png', 'icons/icon-512.png',
 ];
 

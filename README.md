@@ -6,12 +6,15 @@ App próprio para controlar a fita LED do app MR Star (controlador `GATT--DEMO`)
 - **Site (PWA):** https://masunsolar.github.io/led_MRstar/ (Chrome do Android, ou Edge/Chrome do PC).
 - **PC com Spotify:** use o atalho do Windows (pasta `app/windows`), que abre em `http://127.0.0.1:8787/`.
 
+**Lives na Twitch:** o bot em [`bot/`](bot/README.md) deixa o chat mudar a cor da fita (roda no PC).
+
 A documentação completa (protocolo, decisões, cenas, sons e créditos de áudio) está em [app/README.md](app/README.md).
 
 ## Estrutura
 
 ```
 app/                  o app (HTML/JS puro, sem build): é o que vai para o site e para dentro do APK
+bot/                  bot da Twitch (Node), separado do app
 package.json          dependências do APK (Capacitor + plugin de Bluetooth)
 capacitor.config.json nome e id do APK
 .github/workflows/    pages.yml publica o site; android.yml compila o APK a cada push

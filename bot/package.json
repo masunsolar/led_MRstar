@@ -1,0 +1,20 @@
+{
+  "name": "fita-led-bot",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Bot da Twitch que pede cores ao app Fita LED (ponte local)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node --env-file=.env src/index.js",
+    "login": "node --env-file=.env src/index.js login",
+    "recompensas": "node --env-file=.env src/index.js recompensas",
+    "recompensas:criar": "node --env-file=.env src/index.js recompensas criar",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

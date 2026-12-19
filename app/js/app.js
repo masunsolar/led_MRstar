@@ -17,6 +17,7 @@ import { SCENES, CATEGORIES, TRIGGERS, SceneRunner } from './scenes.js';
 import { SpotifyLink } from './spotify.js';
 import { SoundEngine, PANEL, mixGet, mixSet } from './sound.js';
 import { LightTimer } from './timer.js';
+import { createBridge, waitSent } from './twitch-bridge.js';
 import { BeatAnalyzer, MusicLight, LightSender, LINK, STYLES, listInputs, isLoopback, choosePalette } from './musicsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -145,12 +146,14 @@ window.addEventListener('resize', placeKnob);
 const bright = $('brightness');
 bright.value = state.brightness;
 $('brightness-out').textContent = `${state.brightness}%`;
-bright.addEventListener('input', () => {
-  state.brightness = Number(bright.value);
-  $('brightness-out').textContent = `${state.brightness}%`;
+function setBrightness(value) {
+  state.brightness = value;
+  bright.value = value;
+  $('brightness-out').textContent = `${value}%`;
   save();
-  conn.send(P.brightness(state.brightness)); // a fila descarta valores intermediários
-});
+  conn.send(P.brightness(value)); // a fila descarta valores intermediários
+}
+bright.addEventListener('input', () => setBrightness(Number(bright.value)));
 
 /* ---------------- power ---------------- */
 function renderPower() { $('btn-power').classList.toggle('on', state.on); }
@@ -414,6 +417,12 @@ for (const sc of SCENES) {
   b.dataset.scene = sc.id;
   b.addEventListener('click', async () => {
     if (state.scene === sc.id) { stopScene(); restoreStatic(); return; } // 2º toque desliga
+    startScene(sc);
+  });
+  scenesBox.append(b);
+}
+/** Liga uma cena (clique no botão ou pedido do bot). Devolve false se não deu. */
+async function startScene(sc) {
     try {
       stopMusicSync(false); // Music Sync e cenas não dividem a fita
       if (!state.on) setPower(true);
@@ -427,13 +436,13 @@ for (const sc of SCENES) {
       state.scene = sc.id;
       markScene();
       markEffect();
+      return true;
     } catch (e) {
       log(`Cena: ${e.message}`);
       $('scene-hint').textContent = sc.screen ? 'compartilhe a tela (ou a janela do jogo)' : sc.audio === 'mic' ? 'permita o microfone' : sc.audio === 'system' ? 'compartilhe a tela com áudio' : 'erro';
       renderAudio();
+      return false;
     }
-  });
-  scenesBox.append(b);
 }
 function markScene() {
   for (const b of scenesBox.children) b.classList.toggle('active', b.dataset.scene === state.scene);
@@ -809,6 +818,73 @@ if (!LedConnection.isSupported()) {
 } else {
   conn.tryRemembered().catch(() => {});
 }
+
+/* ---------------- bot da Twitch ---------------- */
+// Pedidos do bot usam as mesmas funções dos controles da tela, então a tela acompanha.
+const opIs = (op) => (bytes) => bytes[1] === op;
+const same = (frame) => (bytes) => bytes.join() === frame.join();
+const control = {
+  bleReady: () => !!conn.char,
+  paused: () => twitchPaused, // quem decide é o bot; o app também recusa enquanto estiver pausado
+  color({ hue, sat }) {
+    const sent = waitSent(conn, same(P.color(hue, sat, state.order)));
+    Object.assign(state, { hue, sat, effect: null });
+    stopMusicSync(false);
+    stopScene();
+    if (!state.on) setPower(true);
+    placeKnob();
+    markEffect();
+    sendColor();
+    conn.send(P.brightness(state.brightness)); // uma cena pode ter deixado outro brilho
+    return sent;
+  },
+  brightness(value) {
+    const sent = waitSent(conn, same(P.brightness(value)));
+    setBrightness(value);
+    return sent;
+  },
+  power(on) {
+    const sent = waitSent(conn, same(P.power(on)));
+    setPower(on);
+    return sent;
+  },
+  async scene(id) {
+    const sent = waitSent(conn, opIs(P.OP.COLOR));
+    if (!state.on) setPower(true);
+    stopMusicSync(false);
+    return (await startScene(SCENES.find((s) => s.id === id))) && sent;
+  },
+};
+
+const twitchCfg = () => JSON.parse(localStorage.getItem('twitch-bridge') || 'null');
+let twitchPaused = false;
+const bridge = createBridge({
+  control,
+  onChange(i) {
+    twitchPaused = i.paused;
+    $('tw-bot').textContent = i.bot ? 'conectado' : 'desconectado';
+    $('tw-twitch').textContent = i.twitch ? 'ativa' : 'indisponível';
+    $('tw-ble').textContent = conn.char ? 'conectado' : 'desconectado';
+    $('tw-community').textContent = !i.bot ? '—' : i.paused ? 'pausado' : 'liberado';
+    $('tw-last').textContent = i.last || '—';
+    $('tw-result').textContent = i.result || '—';
+    $('tw-error').textContent = i.error;
+    $('tw-pause').disabled = !i.bot;
+    $('tw-pause').textContent = i.paused ? '▶ Retomar chat' : '⏸ Pausar chat';
+  },
+});
+$('tw-pause').addEventListener('click', () => bridge.setPaused(!twitchPaused));
+conn.addEventListener('state', () => { bridge.status(); $('tw-ble').textContent = conn.char ? 'conectado' : 'desconectado'; });
+$('tw-port').value = twitchCfg()?.port ?? 8790;
+$('tw-token').value = twitchCfg()?.token ?? '';
+$('tw-save').addEventListener('click', () => {
+  const cfg = { port: Number($('tw-port').value) || 8790, token: $('tw-token').value.trim() };
+  if (!cfg.token) { localStorage.removeItem('twitch-bridge'); bridge.stop(); return; }
+  localStorage.setItem('twitch-bridge', JSON.stringify(cfg));
+  bridge.connect(cfg);
+});
+if (isNativeApp) $('tw-card').hidden = true; // o bot roda no PC
+else if (twitchCfg()) bridge.connect(twitchCfg());
 
 // Service worker: permite abrir o app sem internet e instalar como PWA.
 if ('serviceWorker' in navigator && !isNativeApp) { // no APK os arquivos já estão dentro do app

@@ -1,0 +1,24 @@
+{
+  "port": 8790,
+  "allowedOrigins": ["http://127.0.0.1:8787", "http://localhost:8787", "https://masunsolar.github.io"],
+  "requireFollow": true,
+  "followCacheSeconds": 300,
+  "userCooldownSeconds": 30,
+  "globalCooldownSeconds": 3,
+  "maxPerMinute": 15,
+  "maxQueue": 5,
+  "brightness": { "min": 10, "max": 100 },
+  "features": { "color": true, "brightness": true, "power": true, "rainbow": true, "votes": true, "rewards": true },
+  "colors": {
+    "vermelho": "#FF0000",
+    "azul": "#0000FF",
+    "verde": "#00FF00",
+    "roxo": "#8000FF",
+    "rosa": "#FF2D95",
+    "branco": "#FFFFFF",
+    "amarelo": "#FFD000",
+    "ciano": "#00FFFF"
+  },
+  "vote": { "seconds": 60, "allowChange": true, "tie": "random", "options": ["vermelho", "azul", "verde", "roxo"] },
+  "rewards": {}
+}
