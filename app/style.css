@@ -177,3 +177,6 @@ pre#log {
 .ms-beat { width: 18px; height: 18px; border-radius: 50%; background: #333; transition: background .25s, transform .25s; }
 .ms-beat.on { background: var(--led); transform: scale(1.4); transition: none; }
 #ms-bpm { font-variant-numeric: tabular-nums; min-width: 70px; }
+
+/* bot da Twitch */
+#tw-card input { width: 100%; box-sizing: border-box; margin: 4px 0 8px; background: var(--card, #1a1c22); color: inherit; border: 1px solid #333; border-radius: 8px; padding: 8px; }

@@ -157,6 +157,23 @@
       <input type="range" id="speed" min="0" max="100" value="50">
     </section>
 
+    <!-- Bot da Twitch (roda no PC; ver bot/README.md) -->
+    <section class="card" id="tw-card">
+      <div class="row"><span>💬 Twitch</span><button class="chip" id="tw-pause" disabled>⏸ Pausar chat</button></div>
+      <p class="hint" aria-live="polite">Bot: <b id="tw-bot">desconectado</b> · Twitch: <b id="tw-twitch">indisponível</b>
+        · Fita: <b id="tw-ble">desconectado</b> · Comunidade: <b id="tw-community">—</b><br>
+        Último comando: <span id="tw-last">—</span> · Resultado: <span id="tw-result">—</span><br>
+        <span id="tw-error"></span></p>
+      <details>
+        <summary class="hint">Ligar ao bot</summary>
+        <label class="row sub" for="tw-token"><span>Token local (BRIDGE_TOKEN)</span></label>
+        <input type="password" id="tw-token" autocomplete="off">
+        <label class="row sub" for="tw-port"><span>Porta</span></label>
+        <input type="number" id="tw-port" min="1024" max="65535">
+        <button class="chip" id="tw-save">Salvar e conectar</button>
+      </details>
+    </section>
+
     <!-- Timer -->
     <section class="card">
       <div class="row"><span>Timer</span><span class="hint" id="timer-summary"></span></div>

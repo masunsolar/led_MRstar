@@ -2,3 +2,5 @@ node_modules/
 android/
 assets/
 *.apk
+.env
+.tokens.json
