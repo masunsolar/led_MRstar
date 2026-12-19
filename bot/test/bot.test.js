@@ -40,6 +40,13 @@ test('comandos válidos e inválidos', () => {
   assert.equal(p('!LED #8A2BE2').action, 'color');
   assert.equal(p('!led aleatório').action, 'color');
   assert.equal(p('!led off').value, false);
+  assert.equal(p('!led RED').label, 'vermelho');
+  assert.equal(p('!led sky blue').label, 'celeste');
+  assert.equal(p('!led random').action, 'color');
+  assert.equal(p('!led rainbow').value, 'rainbow');
+  assert.equal(p('!brightness 50').value, 50);
+  assert.equal(p('!vote purple').vote, 'roxo');
+  for (const name of Object.values(config.aliases)) assert.ok(Object.hasOwn(config.colors, name), name);
   for (const white of ['!led 255,255,255', '!led 255, 255, 255', '!led 255 255 255', '!led rgb(255, 255, 255)', '!led FFFFFF', '!led #ffffff']) {
     assert.deepEqual(p(white).value, { hue: 0, sat: 0 }, white);
   }
