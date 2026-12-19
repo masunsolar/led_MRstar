@@ -8,7 +8,7 @@
   "maxPerMinute": 15,
   "maxQueue": 5,
   "brightness": { "min": 10, "max": 100 },
-  "features": { "color": true, "brightness": true, "power": true, "rainbow": true, "votes": true, "rewards": true },
+  "features": { "color": true, "brightness": true, "power": true, "rainbow": true, "modes": true, "votes": true, "rewards": true },
   "colors": {
     "vermelho": "#FF0000",
     "azul": "#0000FF",

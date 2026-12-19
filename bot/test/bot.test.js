@@ -192,3 +192,21 @@ test('pausa: só admin, descarta a fila e reembolsa', async () => {
   assert.equal(s.sent.length, 1);
   assert.deepEqual(s.settled, [['P', false]]);
 });
+
+test('modos: lista, escolhe por nome ou categoria e confirma no chat', async () => {
+  const s = setup({ userCooldownSeconds: 0 });
+  s.bridge.modes = [
+    { id: 'campfire', name: '🏕️ Lareira', cat: 'rpg', catName: '🎲 RPG' },
+    { id: 'th-hearth', name: '🪵 Lareira', cat: 'fire', catName: '🔥 Fogo' },
+  ];
+  await s.bot.onChat(chat('a', '!modos'));
+  await s.bot.onChat(chat('b', '!modos fogo'));
+  await s.bot.onChat(chat('c', '!modo lareira'));
+  await s.bot.onChat(chat('d', '!modo fogo lareira'));
+  await s.bot.onChat(chat('e', '!modo microfone'));
+  await s.bot.onChat(chat('f', '!comandos'));
+  await tick();
+  assert.deepEqual(s.sent.map((r) => r.value), ['campfire', 'th-hearth']);
+  const all = s.said.join('\n');
+  for (const part of [/categorias: rpg, fogo/, /modos de fogo: lareira/, /não achei/, /Controle a fita/, /@c ✨ modo/]) assert.match(all, part);
+});

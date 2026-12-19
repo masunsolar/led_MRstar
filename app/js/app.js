@@ -823,7 +823,10 @@ if (!LedConnection.isSupported()) {
 // Pedidos do bot usam as mesmas funções dos controles da tela, então a tela acompanha.
 const opIs = (op) => (bytes) => bytes[1] === op;
 const same = (frame) => (bytes) => bytes.join() === frame.join();
+// Modos liberados para o chat: fora os que precisam capturar tela, áudio do PC, microfone ou Spotify.
+const chatScenes = SCENES.filter((s) => !s.screen && !s.needsSpotify && !['mic', 'system'].includes(s.audio));
 const control = {
+  modes: () => chatScenes.map((s) => ({ id: s.id, name: s.name, cat: s.cat, catName: CATEGORIES.find((c) => c.id === s.cat).name })),
   bleReady: () => !!conn.char,
   paused: () => twitchPaused, // quem decide é o bot; o app também recusa enquanto estiver pausado
   color({ hue, sat }) {
@@ -849,6 +852,7 @@ const control = {
     return sent;
   },
   async scene(id) {
+    lastSceneCmd = {}; // senão uma cor repetida não sairia e não haveria confirmação
     const sent = waitSent(conn, opIs(P.OP.COLOR));
     if (!state.on) setPower(true);
     stopMusicSync(false);

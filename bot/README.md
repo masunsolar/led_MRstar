@@ -75,6 +75,9 @@ Use **uma** janela do app: se outra conectar ao bot, ela assume.
 | `!led arcoiris` | seguidores | cena Arco-íris |
 | `!led on` · `!led off` | seguidores | liga e desliga |
 | `!brilho 10` a `!brilho 100` | seguidores | brilho |
+| `!modos` · `!modos fogo` | qualquer um | lista categorias e modos |
+| `!modo acampamento` · `!modo fogo lareira` | seguidores | liga um modo do app (sem os que capturam tela, áudio, microfone ou Spotify) |
+| `!comandos` | qualquer um | ajuda |
 | `!votacao iniciar` (ou `!votacao iniciar azul rosa`) | streamer/mods | abre votação |
 | `!votar roxo` | seguidores | vota (pode trocar o voto) |
 | `!votacao encerrar` · `cancelar` | streamer/mods | encerra ou cancela |
