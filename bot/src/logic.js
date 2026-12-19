@@ -24,12 +24,15 @@ function toHexCode(text) {
   return /^#?[0-9a-f]{6}$/.test(text) ? `#${text.replace('#', '')}` : null;
 }
 
+/** Nome em inglês -> nome da lista. Os outros textos voltam como vieram. */
+const unalias = (name, config) => (Object.hasOwn(config.aliases ?? {}, name) ? config.aliases[name] : name);
+
 /** Nome da lista, código RGB ou hex, ou "aleatorio" -> ação de cor (ou null). */
 export function colorAction(text, config, random = Math.random) {
-  const name = norm(text);
+  const name = unalias(norm(text), config);
   let value = null;
   let label = name;
-  if (name === 'aleatorio') value = { hue: Math.floor(random() * 360), sat: 1 };
+  if (name === 'aleatorio' || name === 'random') value = { hue: Math.floor(random() * 360), sat: 1 };
   else if (Object.hasOwn(config.colors, name)) value = hexToColor(config.colors[name]);
   else {
     label = toHexCode(name);
@@ -54,20 +57,20 @@ export function parseCommand(text, config, random) {
     if (!rest.length) {
       if (arg === 'pausar' || arg === 'retomar') return { admin: arg };
       if (arg === 'on' || arg === 'off') return on.power ? { action: 'power', value: arg === 'on', label: `led ${arg}` } : invalid('Ligar/desligar está desativado.');
-      if (arg === 'arcoiris') return on.rainbow ? { action: 'scene', value: 'rainbow', label: 'arco-íris' } : invalid('Arco-íris está desativado.');
+      if (arg === 'arcoiris' || arg === 'rainbow') return on.rainbow ? { action: 'scene', value: 'rainbow', label: 'arco-íris' } : invalid('Arco-íris está desativado.');
     }
     if (!on.color) return invalid('Cores desativadas.');
     return colorAction(color, config, random) ?? invalid(`Cor inválida. Use: ${Object.keys(config.colors).join(', ')}, aleatorio, #RRGGBB ou R,G,B (0 a 255).`);
   }
-  if (cmd === '!brilho') {
+  if (cmd === '!brilho' || cmd === '!brightness') {
     const { min, max } = config.brightness;
     if (!on.brightness) return invalid('Brilho desativado.');
     if (rest.length || !/^\d{1,3}$/.test(arg) || arg < min || arg > max) return invalid(`Brilho: um número de ${min} a ${max}.`);
     return { action: 'brightness', value: Number(arg), label: `brilho ${arg}` };
   }
-  if (cmd === '!votar') return rest.length || !arg ? extra() : { vote: arg };
+  if (cmd === '!votar' || cmd === '!vote') return !arg ? extra() : { vote: unalias([arg, ...rest].join(' '), config) };
   if (cmd === '!votacao') {
-    if (arg === 'iniciar') return { admin: 'vote-start', options: rest };
+    if (arg === 'iniciar') return { admin: 'vote-start', options: rest.map((o) => unalias(o, config)) };
     if (rest.length) return extra();
     if (arg === 'encerrar') return { admin: 'vote-end' };
     if (arg === 'cancelar') return { admin: 'vote-cancel' };

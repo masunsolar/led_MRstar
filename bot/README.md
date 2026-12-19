@@ -67,6 +67,8 @@ Use **uma** janela do app: se outra conectar ao bot, ela assume.
 | Comando | Quem | O que faz |
 |---|---|---|
 | `!led vermelho` `azul` `verde` `roxo` `rosa` `branco` `amarelo` `ciano` | seguidores | muda a cor |
+| `!led laranja` `dourado` `lima` `turquesa` `celeste` `violeta` `magenta` `lilas` `salmao` | seguidores | mais cores |
+| `!led red`, `!led blue`, `!led random`, `!led rainbow`, `!brightness 50`, `!vote purple` | como em português | nomes em inglês (`aliases` em `config.json`) |
 | `!led #8A2BE2` ou `!led 8A2BE2` | seguidores | cor por código hexadecimal |
 | `!led 138,43,226` (ou `rgb(138, 43, 226)`) | seguidores | cor por código RGB, 0 a 255 |
 | `!led aleatorio` | seguidores | cor sorteada |

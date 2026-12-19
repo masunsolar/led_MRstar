@@ -17,7 +17,22 @@
     "rosa": "#FF2D95",
     "branco": "#FFFFFF",
     "amarelo": "#FFD000",
-    "ciano": "#00FFFF"
+    "ciano": "#00FFFF",
+    "laranja": "#FF6A00",
+    "dourado": "#FFAA00",
+    "lima": "#80FF00",
+    "turquesa": "#00FFB0",
+    "celeste": "#00AAFF",
+    "violeta": "#B000FF",
+    "magenta": "#FF00FF",
+    "lilas": "#C080FF",
+    "salmao": "#FF7060"
+  },
+  "aliases": {
+    "red": "vermelho", "blue": "azul", "green": "verde", "purple": "roxo", "pink": "rosa",
+    "white": "branco", "yellow": "amarelo", "cyan": "ciano", "orange": "laranja", "gold": "dourado",
+    "lime": "lima", "turquoise": "turquesa", "sky blue": "celeste", "skyblue": "celeste",
+    "violet": "violeta", "lilac": "lilas", "salmon": "salmao"
   },
   "vote": { "seconds": 60, "allowChange": true, "tie": "random", "options": ["vermelho", "azul", "verde", "roxo"] },
   "rewards": {}
