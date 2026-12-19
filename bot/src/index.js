@@ -36,7 +36,7 @@ if (command === 'login') {
         const r = await twitch.api('channel_points/custom_rewards', {
           method: 'POST',
           query,
-          body: { title, cost, is_user_input_required: input, ...(input && { prompt: 'Nome da cor ou #RRGGBB' }) },
+          body: { title, cost, is_user_input_required: input, ...(input && { prompt: 'Nome da cor, #RRGGBB ou R,G,B' }) },
         });
         config.rewards[r.data[0].id] = rule;
         console.log(`Criada: ${title} (${cost} pontos)`);

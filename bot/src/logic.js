@@ -14,14 +14,28 @@ export function hexToColor(hex) {
   return { hue: (h * 60 + 360) % 360, sat: d / max };
 }
 
-/** Nome da lista, "#hex" ou "aleatorio" -> ação de cor (ou null). */
+/** "255,255,255", "rgb(255 255 255)", "#FFFFFF" ou "FFFFFF" -> "#rrggbb" (ou null). */
+function toHexCode(text) {
+  const rgb = /^(?:rgb)?\s*\(?\s*(\d{1,3})[\s,;]+(\d{1,3})[\s,;]+(\d{1,3})\s*\)?$/.exec(text);
+  if (rgb) {
+    const parts = rgb.slice(1).map(Number);
+    return parts.every((n) => n <= 255) ? `#${parts.map((n) => n.toString(16).padStart(2, '0')).join('')}` : null;
+  }
+  return /^#?[0-9a-f]{6}$/.test(text) ? `#${text.replace('#', '')}` : null;
+}
+
+/** Nome da lista, código RGB ou hex, ou "aleatorio" -> ação de cor (ou null). */
 export function colorAction(text, config, random = Math.random) {
   const name = norm(text);
   let value = null;
+  let label = name;
   if (name === 'aleatorio') value = { hue: Math.floor(random() * 360), sat: 1 };
-  else if (name.startsWith('#')) value = hexToColor(name);
   else if (Object.hasOwn(config.colors, name)) value = hexToColor(config.colors[name]);
-  return value && { action: 'color', value, label: name };
+  else {
+    label = toHexCode(name);
+    value = label && hexToColor(label);
+  }
+  return value && { action: 'color', value, label };
 }
 
 /**
@@ -32,15 +46,18 @@ export function parseCommand(text, config, random) {
   const [cmd, arg = '', ...rest] = norm(text).split(/\s+/);
   const on = config.features;
   const invalid = (error) => ({ error });
-  const extra = () => invalid(`Formato inválido. Ex.: !led azul, !led #8A2BE2, !brilho 50`);
+  const extra = () => invalid(`Formato inválido. Ex.: !led azul, !led #8A2BE2, !led 255,0,0, !brilho 50`);
 
   if (cmd === '!led') {
-    if (!arg || rest.length) return extra();
-    if (arg === 'pausar' || arg === 'retomar') return { admin: arg };
-    if (arg === 'on' || arg === 'off') return on.power ? { action: 'power', value: arg === 'on', label: `led ${arg}` } : invalid('Ligar/desligar está desativado.');
-    if (arg === 'arcoiris') return on.rainbow ? { action: 'scene', value: 'rainbow', label: 'arco-íris' } : invalid('Arco-íris está desativado.');
+    if (!arg) return extra();
+    const color = [arg, ...rest].join(' '); // RGB pode vir com espaços: "255, 255, 255"
+    if (!rest.length) {
+      if (arg === 'pausar' || arg === 'retomar') return { admin: arg };
+      if (arg === 'on' || arg === 'off') return on.power ? { action: 'power', value: arg === 'on', label: `led ${arg}` } : invalid('Ligar/desligar está desativado.');
+      if (arg === 'arcoiris') return on.rainbow ? { action: 'scene', value: 'rainbow', label: 'arco-íris' } : invalid('Arco-íris está desativado.');
+    }
     if (!on.color) return invalid('Cores desativadas.');
-    return colorAction(arg, config, random) ?? invalid(`Cor inválida. Use: ${Object.keys(config.colors).join(', ')}, aleatorio ou #RRGGBB.`);
+    return colorAction(color, config, random) ?? invalid(`Cor inválida. Use: ${Object.keys(config.colors).join(', ')}, aleatorio, #RRGGBB ou R,G,B (0 a 255).`);
   }
   if (cmd === '!brilho') {
     const { min, max } = config.brightness;

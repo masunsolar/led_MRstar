@@ -40,9 +40,13 @@ test('comandos válidos e inválidos', () => {
   assert.equal(p('!LED #8A2BE2').action, 'color');
   assert.equal(p('!led aleatório').action, 'color');
   assert.equal(p('!led off').value, false);
+  for (const white of ['!led 255,255,255', '!led 255, 255, 255', '!led 255 255 255', '!led rgb(255, 255, 255)', '!led FFFFFF', '!led #ffffff']) {
+    assert.deepEqual(p(white).value, { hue: 0, sat: 0 }, white);
+  }
+  assert.equal(p('!led 138,43,226').label, '#8a2be2');
   assert.equal(p('!led arco\u0301iris').value, 'rainbow');
   assert.equal(p('!brilho 50').value, 50);
-  for (const bad of ['!led', '!led marrom', '!led #12', '!led azul agora', '!led constructor', '!brilho', '!brilho -10', '!brilho 5', '!brilho 101', '!brilho 1e2', '!brilho 50%']) {
+  for (const bad of ['!led', '!led marrom', '!led #12', '!led azul agora', '!led constructor', '!led 256,0,0', '!led 255,255', '!led 0,0,0', '!led 1,2,3,4', '!led -1,0,0', '!led FFFFF', '!led on agora', '!brilho', '!brilho -10', '!brilho 5', '!brilho 101', '!brilho 1e2', '!brilho 50%']) {
     assert.ok(p(bad).error, bad);
   }
   for (const other of ['oi', '!outro', 'x'.repeat(600), undefined]) assert.equal(p(other), null);

@@ -67,7 +67,9 @@ Use **uma** janela do app: se outra conectar ao bot, ela assume.
 | Comando | Quem | O que faz |
 |---|---|---|
 | `!led vermelho` `azul` `verde` `roxo` `rosa` `branco` `amarelo` `ciano` | seguidores | muda a cor |
-| `!led #8A2BE2` · `!led aleatorio` | seguidores | cor livre ou sorteada |
+| `!led #8A2BE2` ou `!led 8A2BE2` | seguidores | cor por código hexadecimal |
+| `!led 138,43,226` (ou `rgb(138, 43, 226)`) | seguidores | cor por código RGB, 0 a 255 |
+| `!led aleatorio` | seguidores | cor sorteada |
 | `!led arcoiris` | seguidores | cena Arco-íris |
 | `!led on` · `!led off` | seguidores | liga e desliga |
 | `!brilho 10` a `!brilho 100` | seguidores | brilho |
