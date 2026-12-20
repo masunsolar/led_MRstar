@@ -11,6 +11,9 @@ export function parseAppMessage(raw) {
   try { m = JSON.parse(raw); } catch { return null; }
   if (!m || typeof m !== 'object') return null;
   if (m.type === 'hello' && typeof m.token === 'string') return m;
+  const text = (v) => typeof v === 'string' && v.length <= 60;
+  if (m.type === 'modes' && Array.isArray(m.modes) && m.modes.length <= 200
+    && m.modes.every((x) => x && text(x.id) && text(x.name) && text(x.cat) && text(x.catName))) return m;
   if (m.type === 'status' && typeof m.ble === 'boolean') return m;
   if (m.type === 'pause' && typeof m.paused === 'boolean') return m;
   if (m.type === 'result' && Number.isInteger(m.id) && typeof m.ok === 'boolean') return m;
@@ -27,12 +30,13 @@ export function createBridgeServer({ port, token, allowedOrigins, timeoutMs = 50
   const server = new WebSocketServer({
     host: '127.0.0.1',
     port,
-    maxPayload: 4096,
+    maxPayload: 16384, // a lista de modos tem uns 6 KB
     verifyClient: ({ origin }) => allowedOrigins.includes(origin) && server.clients.size < 5,
   });
 
   const bridge = {
     ble: false,
+    modes: [],
     get connected() { return client?.readyState === 1; },
     ready: new Promise((resolve, reject) => { server.once('listening', () => resolve(server.address().port)); server.once('error', reject); }),
     setStatus(next) {
@@ -58,6 +62,7 @@ export function createBridgeServer({ port, token, allowedOrigins, timeoutMs = 50
   const drop = () => {
     client = null;
     bridge.ble = false;
+    bridge.modes = [];
     for (const finish of [...pending.values()]) finish({ ok: false, error: 'o app desconectou' });
   };
 
@@ -78,6 +83,7 @@ export function createBridgeServer({ port, token, allowedOrigins, timeoutMs = 50
         return;
       }
       if (m?.type === 'status') bridge.ble = m.ble;
+      else if (m?.type === 'modes') bridge.modes = m.modes;
       else if (m?.type === 'pause') onPause(m.paused);
       else if (m?.type === 'result') pending.get(m.id)?.({ ok: m.ok, error: typeof m.error === 'string' ? m.error.slice(0, 100) : undefined });
     });

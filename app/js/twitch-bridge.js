@@ -18,7 +18,7 @@ export async function handleCommand(msg, control) {
       && Number.isFinite(value?.sat) && value.sat >= 0 && value.sat <= 1,
     brightness: () => Number.isInteger(value) && value >= 1 && value <= 100,
     power: () => typeof value === 'boolean',
-    scene: () => value === 'rainbow',
+    scene: () => control.modes().some((m) => m.id === value),
   };
   if (!Object.hasOwn(valid, action) || !valid[action]()) return fail('pedido inválido');
   if (control.paused()) return fail('controle da comunidade pausado');
@@ -72,6 +72,7 @@ export function createBridge({ control, onChange, WebSocketImpl = globalThis.Web
         wait = 1000;
         info.bot = true;
         info.error = '';
+        send({ type: 'modes', modes: control.modes() });
         status();
       } else if (msg?.type === 'status') {
         info.twitch = !!msg.twitch;

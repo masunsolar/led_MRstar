@@ -22,7 +22,7 @@ test('mensagens WebSocket do app são validadas', () => {
 
 test('o app recusa pedidos fora da lista, pausado ou sem fita', async () => {
   const calls = [];
-  const control = { paused: () => false, bleReady: () => true, color: async (v) => { calls.push(v); return true; } };
+  const control = { modes: () => [{ id: 'th-hearth' }], paused: () => false, bleReady: () => true, color: async (v) => { calls.push(v); return true; } };
   for (const bad of [{ action: 'eval', value: 'x' }, { action: 'constructor' }, { action: 'color', value: { hue: 999, sat: 1 } }, { action: 'brightness', value: '50' }, { action: 'scene', value: 'sunrise' }]) {
     assert.equal((await handleCommand(bad, control)).error, 'pedido inválido');
   }
@@ -42,7 +42,7 @@ test('ponte de ponta a ponta: servidor do bot + cliente do app', async (t) => {
   let ble = true;
   const got = [];
   const app = createBridge({
-    control: { paused: () => false, bleReady: () => ble, brightness: async (v) => { got.push(v); return true; } },
+    control: { modes: () => [{ id: 'a', name: 'Vela', cat: 'fire', catName: 'Fogo' }], paused: () => false, bleReady: () => ble, brightness: async (v) => { got.push(v); return true; } },
     onChange: (i) => { info = i; },
     WebSocketImpl: AppSocket,
   });
@@ -53,6 +53,7 @@ test('ponte de ponta a ponta: servidor do bot + cliente do app', async (t) => {
   await until(() => server.connected && server.ble);
   assert.deepEqual(await server.send({ action: 'brightness', value: 40, label: 'brilho 40' }), { ok: true, error: undefined });
   assert.deepEqual(got, [40]);
+  await until(() => server.modes.length === 1);
   server.setStatus({ twitch: true });
   await until(() => info.twitch && info.result === 'feito');
   app.setPaused(true);
@@ -68,7 +69,7 @@ test('ponte de ponta a ponta: servidor do bot + cliente do app', async (t) => {
   assert.equal(await closed(intruder), 4001);
   assert.equal(await closed(new WebSocket(`ws://127.0.0.1:${port}`, { origin: 'https://mal.example' })), 1006);
   const big = new WebSocket(`ws://127.0.0.1:${port}`, { origin: ORIGIN });
-  big.on('open', () => big.send('x'.repeat(9000)));
+  big.on('open', () => big.send('x'.repeat(20000)));
   assert.equal(await closed(big), 1009);
   assert.ok(server.connected, 'o app legítimo continua');
 });

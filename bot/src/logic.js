@@ -24,6 +24,16 @@ function toHexCode(text) {
   return /^#?[0-9a-f]{6}$/.test(text) ? `#${text.replace('#', '')}` : null;
 }
 
+/** "🕯️ Vela (20 min)" -> "vela": como a pessoa digita no chat. */
+export const plain = (s) => norm(String(s).replace(/\(.*?\)/g, '')).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+
+/** "vela" ou "fogo vela" (categoria + nome) -> o modo, ou undefined. */
+export function findMode(query, modes) {
+  const q = plain(query);
+  return modes.find((m) => plain(m.name) === q)
+    ?? modes.find((m) => `${plain(m.catName)} ${plain(m.name)}` === q);
+}
+
 /** Nome em inglês -> nome da lista. Os outros textos voltam como vieram. */
 const unalias = (name, config) => (Object.hasOwn(config.aliases ?? {}, name) ? config.aliases[name] : name);
 
@@ -61,6 +71,12 @@ export function parseCommand(text, config, random) {
     }
     if (!on.color) return invalid('Cores desativadas.');
     return colorAction(color, config, random) ?? invalid(`Cor inválida. Use: ${Object.keys(config.colors).join(', ')}, aleatorio, #RRGGBB ou R,G,B (0 a 255).`);
+  }
+  if (cmd === '!comandos' || cmd === '!led' && (arg === 'ajuda' || arg === 'help')) return { help: true };
+  if (cmd === '!modos' || cmd === '!modes') return { listModes: [arg, ...rest].join(' ') };
+  if (cmd === '!modo' || cmd === '!mode') {
+    if (!on.modes) return invalid('Modos desativados.');
+    return arg ? { mode: [arg, ...rest].join(' ') } : { listModes: '' };
   }
   if (cmd === '!brilho' || cmd === '!brightness') {
     const { min, max } = config.brightness;

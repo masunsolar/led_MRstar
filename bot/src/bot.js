@@ -1,7 +1,15 @@
 // bot.js: decide quem pode o quê e em que ritmo. Rede fica em twitch.js e bridge.js.
-import { Limiter, Vote, parseCommand, colorAction, norm } from './logic.js';
+import { Limiter, Vote, parseCommand, colorAction, findMode, plain, norm } from './logic.js';
 
 const HARD_QUEUE = 50; // teto absoluto, contando resgates e votações
+const HELP = '💡 Controle a fita: !led azul (ou #FF8800, 255,0,0, aleatorio, arcoiris, on, off) · !brilho 50 · !modos · !votar roxo';
+
+const describe = ({ action, value, label }) => ({
+  color: `🎨 cor ${label} na fita!`,
+  brightness: `🔆 brilho em ${value}%!`,
+  power: value ? '💡 fita ligada!' : '🌑 fita desligada!',
+  scene: `✨ modo ${label} ligado!`,
+})[action];
 
 export class Bot {
   /**
@@ -80,25 +88,47 @@ export class Bot {
   async onChat(event) {
     // mensagem que acompanha um resgate chega também como chat: quem trata é onRedemption
     if (event.channel_points_custom_reward_id || this.duplicate(event.message_id)) return;
-    const cmd = parseCommand(event.message?.text, this.config, this.random);
+    let cmd = parseCommand(event.message?.text, this.config, this.random);
     if (!cmd) return;
     const user = { id: event.chatter_user_id, login: event.chatter_user_login };
     const isAdmin = user.id === this.broadcasterId || (event.badges ?? []).some((b) => b.set_id === 'moderator' || b.set_id === 'broadcaster');
 
     if (cmd.admin) return isAdmin ? this.admin(cmd) : this.hint(user, 'só o streamer e moderadores podem fazer isso.');
+    if (cmd.help) return this.hint(user, HELP);
+    if (cmd.listModes !== undefined) return this.hint(user, this.listModes(cmd.listModes));
     if (cmd.voteStatus) return this.hint(user, this.voteStatus());
     if (cmd.error) return this.hint(user, cmd.error);
     if (cmd.vote) return this.castVote(user, cmd.vote);
 
     const down = this.unavailable();
-    if (down) return this.hint(user, `não dá agora: ${down}.`);
+    if (down) return this.hint(user, `⚠️ não dá agora: ${down}.`);
+    if (cmd.mode !== undefined) {
+      const mode = findMode(cmd.mode, this.bridge.modes ?? []);
+      if (!mode) return this.hint(user, 'não achei esse modo. Veja a lista com !modos');
+      cmd = { action: 'scene', value: mode.id, label: mode.name };
+    }
     if (!(await this.allowed(user.id))) return this.hint(user, 'o controle da fita é só para seguidores: segue o canal e tenta de novo!');
     // o mesmo pedido já está na fila: não gasta cooldown nem lugar
     if (this.queue.some((j) => sameRequest(j.req, cmd))) return;
     if (this.queue.length >= this.config.maxQueue) return this.hint(user, 'fila cheia, tente em instantes.');
     const limited = this.limiter.take(user.id);
     if (limited) return this.hint(user, `${limited}.`);
-    this.enqueue(cmd);
+    this.enqueue(cmd, {
+      done: (ok, error) => {
+        if (ok) this.say(`@${user.login} ${describe(cmd)}`);
+        else if (error) this.say(`@${user.login} ⚠️ não consegui: ${error}.`);
+      },
+    });
+  }
+
+  listModes(category) {
+    const modes = this.bridge.modes ?? [];
+    if (!this.config.features.modes) return 'modos desativados.';
+    if (!modes.length) return 'a lista de modos ainda não chegou: o app precisa estar conectado.';
+    const q = plain(category);
+    const inCategory = modes.filter((m) => plain(m.catName) === q || plain(m.cat) === q);
+    if (inCategory.length) return `modos de ${q}: ${inCategory.map((m) => plain(m.name)).join(', ')}. Use !modo ${q} <nome>`;
+    return `🎭 categorias: ${[...new Set(modes.map((m) => plain(m.catName)))].join(', ')}. Veja com !modos <categoria>`;
   }
 
   async admin(cmd) {
