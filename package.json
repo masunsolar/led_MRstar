@@ -1,8 +1,11 @@
 {
   "name": "fita-led",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "description": "App para controlar a fita LED MR Star (PWA + APK Android)",
+  "scripts": {
+    "test": "node --test --no-warnings test/app.test.mjs"
+  },
   "dependencies": {
     "@capacitor/android": "^8.3.8",
     "@capacitor/core": "^8.3.8",

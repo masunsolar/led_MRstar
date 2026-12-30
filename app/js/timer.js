@@ -75,9 +75,13 @@ export class LightTimer extends EventTarget {
       this.onWake?.();
     }
     if (c.sleepUntil && now.getTime() >= c.sleepUntil) {
+      // passou MUITO da hora (o celular congelou o app): não desliga agora, porque
+      // outra pessoa pode ter acendido a luz de novo nesse meio tempo
+      const late = now.getTime() - c.sleepUntil > GRACE_MIN * 60_000;
       c.sleepUntil = null;
       this.save();
-      this.action(false, 'Timer: desligar em X minutos');
+      if (late) this.onMissed?.();
+      else this.action(false, 'Timer: desligar em X minutos');
     }
     this.emit();
   }

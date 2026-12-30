@@ -54,7 +54,7 @@ O token fica em `bot/.tokens.json`. Não mostre esse arquivo nem o `.env` na liv
    ```powershell
    npm start
    ```
-3. No app, no cartão **💬 Twitch**, abra **Ligar ao bot**, cole o `BRIDGE_TOKEN` e salve. Fica guardado; nas próximas vezes conecta sozinho.
+3. No app, abra **⚙ Configurações**, vá até **Contas e integrações**, cole o `BRIDGE_TOKEN` e salve. Fica guardado; nas próximas vezes conecta sozinho.
 4. Teste: escreva `!led azul` no seu chat.
 
 Use **uma** janela do app: se outra conectar ao bot, ela assume.

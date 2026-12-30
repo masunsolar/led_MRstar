@@ -1,0 +1,61 @@
+/* Modo Simples. Cinza neutro e um só destaque (âmbar), espaços múltiplos de 8, toque de 48px ou mais. */
+html[data-mode="simples"] body > :is(.top, main, .bottom),
+html[data-mode="completo"] #simple { display: none; }
+html[data-mode="simples"] body { background: #111113; }
+
+#simple, #s-night {
+  --s-surface: #232326; --s-line: #2c2c30; --s-edge: #3d3d42; --s-text: #ededee; --s-soft: #b3b3b8; --s-accent: #f0b26b;
+  color: var(--s-text); line-height: 1.5;
+}
+#simple { width: 100%; max-width: 480px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 24px max(24px, env(safe-area-inset-bottom)); }
+#simple h1 { margin: 0; font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.02em; }
+#simple h2 { margin: 0; font-size: 18px; font-weight: 600; line-height: 1.2; }
+#simple p { margin: 0; color: var(--s-soft); max-width: 60ch; }
+.s-top, .s-head, .s-line { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 48px; }
+.s-top { margin-bottom: 24px; }
+.s-status { display: flex; align-items: center; gap: 16px; font-size: 18px; }
+.s-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; background: #d08a84; }
+.s-status[data-state="conectado"] .s-dot { background: #7fbf9a; }
+.s-status:is([data-state="conectando"], [data-state="reconectando"]) .s-dot { background: #d9b56c; }
+.s-page { display: flex; flex-direction: column; gap: 24px; }
+
+.s-btn, .s-light, .s-power { font: inherit; color: var(--s-text); background: var(--s-surface); border: 1px solid var(--s-edge); cursor: pointer; transition: transform 150ms ease-out, border-color 150ms ease-out; }
+.s-btn { min-height: 48px; padding: 8px 16px; border-radius: 12px; }
+.s-btn.big { min-height: 56px; font-size: 18px; }
+.s-btn.primary { min-height: 56px; font-size: 18px; font-weight: 600; background: var(--s-accent); border-color: var(--s-accent); color: #1a1a1d; }
+:is(.s-btn, .s-light, .s-power):hover { border-color: var(--s-soft); }
+:is(.s-btn, .s-light, .s-power):active { transform: scale(.98); }
+.s-btn:disabled { opacity: .6; cursor: default; transform: none; }
+:is(.s-btn, .s-light, .s-power, .s-version, #simple input):focus-visible { outline: 2px solid var(--s-accent); outline-offset: 2px; }
+#simple [aria-pressed="true"] { border: 2px solid var(--s-accent); }
+
+#s-problem-steps { margin: 0; padding-left: 24px; display: grid; gap: 8px; font-size: 18px; color: var(--s-soft); }
+.s-power-wrap { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 8px; }
+.s-power { width: 144px; height: 144px; margin-bottom: 8px; border-width: 2px; border-radius: 50%; display: grid; place-items: center; }
+.s-power.on { border-color: var(--s-accent); }
+.s-range { border-top: 1px solid var(--s-line); padding-top: 24px; }
+.s-range label, .s-ends { display: flex; justify-content: space-between; }
+.s-ends { font-size: 15px; color: var(--s-soft); }
+#simple input[type="range"] { width: 100%; height: 48px; margin: 0; accent-color: var(--s-accent); }
+.s-lights { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.s-light { min-height: 112px; padding: 16px; border-radius: 16px; text-align: left; display: flex; flex-direction: column; justify-content: space-between; gap: 8px; }
+.s-light i { width: 28px; height: 28px; border-radius: 50%; }
+.s-light :is(b, small) { display: block; }
+.s-light b { font-size: 20px; font-weight: 600; }
+.s-light small { font-size: 15px; color: var(--s-soft); }
+.s-wheel { position: relative; width: min(100%, 280px); margin: 0 auto; }
+.s-wheel canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; border-radius: 50%; touch-action: none; }
+.s-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.s-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.s-themes .s-btn { text-align: left; }
+.s-version { align-self: start; min-height: 48px; padding: 0; border: 0; background: none; color: var(--s-soft); font: inherit; font-size: 15px; touch-action: none; }
+
+#s-night { position: fixed; inset: 0; z-index: 10; padding: 24px; background: #050505; color: #6d6d72; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 16px; text-align: center; }
+#s-night p { margin: 0; max-width: 32ch; }
+#s-night-text { font-size: 24px; font-variant-numeric: tabular-nums; }
+#s-night .s-btn { background: none; color: inherit; border-color: #2c2c30; }
+
+/* Peças novas do Completo, no visual que ele já tem */
+.whites-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.swatch { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--line); }
+#problem ol { margin: 8px 0; padding-left: 20px; color: var(--muted); }
