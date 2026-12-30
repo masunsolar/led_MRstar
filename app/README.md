@@ -196,6 +196,38 @@ Alternativas com HTTPS: Netlify Drop (arrastar a pasta no site) ou Cloudflare Pa
 
 O service worker usa a estratégia "rede primeiro": com internet você sempre pega a versão nova, e sem internet abre a última. Se alterar a lista de arquivos, aumente o número em `CACHE` no `sw.js`.
 
+## Modo Simples e modo Completo
+
+- **Simples** é o padrão de um celular novo: ligar, brilho, Aconchego, Leitura, Relaxar, Dormir e **Cores e temas**. Twitch, Spotify e o resto não aparecem.
+- **Completo** é tudo que o app sempre teve. Quem já usava o app continua nele.
+- Do Simples para o Completo: **Ajustes**, segure 3 segundos no texto da versão. De volta: **⚙ > Usar o modo Simples**. A escolha fica salva em cada celular.
+- **Calibrar brancos:** no Completo, cartão **Brancos > Calibrar**. Olhe para a fita, não para a tela.
+
+## Dois celulares na mesma fita
+
+A fita aceita uma conexão por vez. Uns 3 segundos depois de sair da tela, o app solta a fita, e volta a ela quando você abre de novo. Ele **não** solta se houver cena, efeito, música, bot da Twitch ou timer em andamento, porque a luz depende do app. Conectar nunca acende a luz: "Ligar" volta à última luz usada naquele celular.
+
+## Dormir com a tela apagada
+
+- **No APK:** um serviço do Android (com notificação) escurece e desliga a luz mesmo com o celular bloqueado. Nos Xiaomi, deixe **Configurações > Apps > Fita LED > Economia de bateria** em **Sem restrições**.
+- **No navegador:** o Android congela páginas em segundo plano, então a tela fica acesa e quase preta. Não bloqueie o celular.
+- O timer interno do controlador não é usado: ele é um agendamento por horário e dia da semana, documentado como [não verificado](https://github.com/nukemberg/cheap-leds/blob/main/PROTOCOL.md).
+
+## APK: assinatura e atualização
+
+O Android só atualiza um app por cima do outro se os dois tiverem a **mesma assinatura** e o número da versão crescer.
+
+**Uma vez só (quem cuida do repositório):** em **Settings > Secrets and variables > Actions**, crie `FITA_KEYSTORE_BASE64` e `FITA_KEYSTORE_PASSWORD`. Guarde uma cópia da chave fora do GitHub: sem ela, nunca mais dá para atualizar sem desinstalar. **Não coloque a chave no repositório, que é público.**
+
+**Para atualizar o celular:**
+1. Abra [fita-led.apk](https://github.com/masunsolar/led_MRstar/releases/download/apk/fita-led.apk) no celular e baixe.
+2. Toque no arquivo e em **Atualizar**. Favoritos e ajustes continuam.
+3. Confira a versão em **Ajustes**.
+
+**Só na primeira vez com a chave nova (versão 2.0.0):** desinstale o app antigo antes, porque ele foi assinado com outra chave. Isso apaga os favoritos daquele celular.
+
+Para lançar uma versão, mude `VERSION` em `js/version.js`.
+
 ## Corrigir a ordem dos canais
 
 1. Toque em ⚙ (Configurações).

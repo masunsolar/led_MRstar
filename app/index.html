@@ -3,14 +3,73 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0e0f13">
+  <meta name="theme-color" content="#111113">
   <title>Fita LED</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="simple.css">
 </head>
 <body>
+  <!-- Modo Simples: poucas opções, letra grande. O modo Completo é tudo que vem depois. -->
+  <div id="simple">
+    <header class="s-top">
+      <div class="s-status" id="s-status" role="status"><span class="s-dot"></span><span id="s-status-text"></span></div>
+      <button class="s-btn" data-go="settings">Ajustes</button>
+    </header>
+
+    <section class="s-page" data-page="offline">
+      <h1 id="s-problem-title"></h1>
+      <ol id="s-problem-steps"></ol>
+      <button class="s-btn primary" id="s-connect"></button>
+      <button class="s-btn" id="s-pick">Procurar outra luz</button>
+    </section>
+
+    <section class="s-page" data-page="home">
+      <div class="s-power-wrap">
+        <button class="s-power" id="s-power"><svg aria-hidden="true" width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v9"/><path d="M6.3 6.8a8 8 0 1 0 11.4 0"/></svg></button>
+        <h1 id="s-power-title"></h1>
+        <p id="s-power-hint"></p>
+        <button class="s-btn" id="s-off">Desligar a luz</button>
+      </div>
+      <div class="s-range">
+        <label for="s-brightness"><span>Brilho</span><output id="s-brightness-out"></output></label>
+        <input type="range" id="s-brightness" min="1" max="100">
+        <div class="s-ends"><span>Fraca</span><span>Forte</span></div>
+      </div>
+      <div class="s-lights" id="s-lights"></div>
+      <button class="s-btn big" data-go="colors">Cores e temas</button>
+    </section>
+
+    <section class="s-page" data-page="colors">
+      <div class="s-head"><h1>Cores e temas</h1><button class="s-btn" data-go="home">Voltar</button></div>
+      <div class="s-wheel"><canvas id="s-wheel" width="600" height="600" role="img" aria-label="Roda de cores: toque na cor que quiser"></canvas><div class="wheel-knob" id="s-knob"></div></div>
+      <h2>Temas</h2>
+      <div class="s-tabs" id="s-tabs"></div>
+      <div class="s-themes" id="s-themes"></div>
+      <div class="s-range">
+        <label for="s-volume"><span>Som do tema</span><output id="s-volume-out"></output></label>
+        <input type="range" id="s-volume" min="0" max="100">
+        <div class="s-ends"><span>Sem som</span><span>Alto</span></div>
+      </div>
+    </section>
+
+    <section class="s-page" data-page="settings">
+      <div class="s-head"><h1>Ajustes</h1><button class="s-btn" data-go="home">Voltar</button></div>
+      <div class="s-line"><div><b>Luz</b><p id="s-light-state"></p></div><button class="s-btn" id="s-change">Trocar de luz</button></div>
+      <div><h2>Se a luz não responder</h2><p>Confira a tomada e o Bluetooth do celular. A luz aceita um celular por vez: feche o app nos outros. Depois feche e abra este app.</p></div>
+      <button class="s-version" id="s-version"></button>
+    </section>
+  </div>
+
+  <!-- Dormir no navegador: a tela fica acesa e quase preta, porque celular bloqueado para o app -->
+  <div id="s-night" hidden>
+    <p id="s-night-text"></p>
+    <p>Deixe o celular assim, no carregador. Se bloquear a tela, a luz pode não apagar.</p>
+    <button class="s-btn" id="s-night-close">Voltar aos botões</button>
+  </div>
+
   <!-- Cabeçalho: status da conexão sempre visível -->
   <header class="top">
     <div class="status" id="status" data-state="desconectado">
@@ -29,6 +88,13 @@
         A página precisa abrir por <b>https://</b> ou <b>localhost</b>.</p>
     </section>
 
+    <!-- Falha de conexão: o que aconteceu e o que fazer -->
+    <section class="card warn" id="problem" role="alert" hidden>
+      <strong id="problem-title"></strong>
+      <ol id="problem-steps"></ol>
+      <button class="chip" id="btn-pick-2">Procurar outra fita</button>
+    </section>
+
     <!-- Roda de cores: ângulo = matiz, distância do centro = saturação -->
     <section class="wheel-wrap">
       <canvas id="wheel" width="600" height="600" aria-label="Roda de cores"></canvas>
@@ -40,6 +106,15 @@
         <span>Brilho</span><output id="brightness-out">100%</output>
       </label>
       <input type="range" id="brightness" min="1" max="100" value="100">
+    </section>
+
+    <!-- Brancos prontos, os mesmos do modo Simples -->
+    <section class="card">
+      <div class="row"><span>Brancos</span><button class="chip" id="btn-calibrate">Calibrar</button></div>
+      <div class="whites-row">
+        <button class="chip" data-preset="aconchego">Aconchego</button>
+        <button class="chip" data-preset="leitura">Leitura</button>
+      </div>
     </section>
 
     <!-- Music Sync: a fita pisca na batida, ouvindo uma entrada de áudio (sem compartilhar tela) -->
@@ -164,14 +239,7 @@
         · Fita: <b id="tw-ble">desconectado</b> · Comunidade: <b id="tw-community">—</b><br>
         Último comando: <span id="tw-last">—</span> · Resultado: <span id="tw-result">—</span><br>
         <span id="tw-error"></span></p>
-      <details>
-        <summary class="hint">Ligar ao bot</summary>
-        <label class="row sub" for="tw-token"><span>Token local (BRIDGE_TOKEN)</span></label>
-        <input type="password" id="tw-token" autocomplete="off">
-        <label class="row sub" for="tw-port"><span>Porta</span></label>
-        <input type="number" id="tw-port" min="1024" max="65535">
-        <button class="chip" id="tw-save">Salvar e conectar</button>
-      </details>
+      <p class="hint">Para ligar ao bot: Configurações ⚙ &gt; Contas e integrações.</p>
     </section>
 
     <!-- Timer -->
@@ -212,6 +280,19 @@
   <!-- Painel de configurações -->
   <dialog id="settings">
     <h2>Configurações</h2>
+    <h3 id="whites">Calibrar brancos</h3>
+    <p class="hint">Escolha um branco e ajuste olhando para a fita, não para a tela. Fica salvo neste celular
+      e vale também para o modo Simples.</p>
+    <div class="whites-row">
+      <button class="chip" data-white="aconchego">Aconchego</button>
+      <button class="chip" data-white="leitura">Leitura</button>
+      <span class="swatch" id="white-swatch"></span>
+    </div>
+    <label class="row sub" for="white-hue"><span>Tom (avermelhado a amarelado)</span><output id="white-hue-out"></output></label>
+    <input type="range" id="white-hue" min="0" max="60">
+    <label class="row sub" for="white-sat"><span>Força da cor (branco a colorido)</span><output id="white-sat-out"></output></label>
+    <input type="range" id="white-sat" min="0" max="100">
+    <button class="chip" id="white-reset">Voltar ao valor inicial</button>
     <h3>Teste de cores</h3>
     <p class="hint">Toque em cada botão e veja se a fita mostra a MESMA cor do botão.
       Se vermelho e verde trocarem, mude a ordem dos canais abaixo.</p>
@@ -230,7 +311,16 @@
     <select id="order"></select>
     <p class="hint">Sua fita foi testada em 06/12/2026: <b>GRB</b>.
       Isto não grava nada no controlador; só muda a conta que o app faz.</p>
-    <h3>Spotify (opcional)</h3>
+    <h3>Contas e integrações</h3>
+    <div id="tw-setup">
+      <h4>Twitch: ligar ao bot</h4>
+      <label class="row sub" for="tw-token"><span>Token local (BRIDGE_TOKEN)</span></label>
+      <input type="password" id="tw-token" autocomplete="off">
+      <label class="row sub" for="tw-port"><span>Porta</span></label>
+      <input type="number" id="tw-port" min="1024" max="65535">
+      <button class="chip" id="tw-save">Salvar e conectar</button>
+    </div>
+    <h4>Spotify (opcional)</h4>
     <p class="hint">Só para a cena "Spotify: batida" (cores da capa; a batida vem do áudio do PC). Requer Spotify Premium e um app criado em
       developer.spotify.com (passo a passo no README). Redirect URI para cadastrar:</p>
     <pre id="redirect-uri"></pre>
@@ -238,6 +328,13 @@
     <p class="hint">Deu "INVALID_CLIENT"? Confira: 1) o app foi aberto pelo atalho (endereço acima começa com
       http://127.0.0.1:8787); 2) o Redirect URI no painel é idêntico ao de cima, com a barra no final, e você clicou
       em Save; 3) colou o "Client ID", não o "Client secret"; 4) marcou "Web API" ao criar o app.</p>
+    <h3>Fita e modo do app</h3>
+    <div class="whites-row">
+      <button class="chip" id="btn-pick">Trocar de fita</button>
+      <button class="chip" id="btn-to-simple">Usar o modo Simples</button>
+    </div>
+    <p class="hint">Para voltar do Simples para cá: em Ajustes, segure o dedo por 3 segundos no texto da versão.</p>
+    <p class="hint" id="app-version"></p>
     <h3>Últimos comandos enviados</h3>
     <pre id="log"></pre>
     <form method="dialog"><button class="btn">Fechar</button></form>

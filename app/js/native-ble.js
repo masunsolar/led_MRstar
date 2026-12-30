@@ -28,7 +28,8 @@ const LAST = 'native-ble-device';
 if (native) {
   const BLE = Cap.Plugins.BluetoothLe;
   let ready = null;
-  const init = () => (ready ??= BLE.initialize());
+  // se falhar (permissão negada), esquece: a próxima tentativa pergunta de novo
+  const init = () => (ready ??= BLE.initialize().catch((e) => { ready = null; throw e; }));
 
   /** Imita um BluetoothDevice do Web Bluetooth em cima do plugin. */
   function makeDevice({ deviceId, name }) {
@@ -70,6 +71,10 @@ if (native) {
   }
 
   const shim = {
+    async getAvailability() {
+      await init();
+      return (await BLE.isEnabled()).value;
+    },
     async requestDevice(opts = {}) {
       await init();
       // só pelo começo do nome: na lista nativa, filtro por serviço + nome
@@ -89,3 +94,16 @@ if (native) {
 }
 
 export const isNativeApp = native;
+
+/**
+ * Dormir com a tela apagada (só no APK). O Android congela o JavaScript de um
+ * app fora da tela; um "foreground service" (android-extra/java/SleepService)
+ * continua rodando, com uma notificação visível, e escreve a agenda na fita.
+ */
+export const nativeSleep = native && Cap.Plugins.FitaSleep ? {
+  start(steps) {
+    const { deviceId } = JSON.parse(localStorage.getItem(LAST) || '{}');
+    return deviceId ? Cap.Plugins.FitaSleep.start({ deviceId, steps }) : Promise.reject(new Error('Nenhuma fita escolhida'));
+  },
+  stop: () => Cap.Plugins.FitaSleep.stop(),
+} : null;

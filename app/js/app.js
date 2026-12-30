@@ -10,7 +10,7 @@
  * que mandou por último e mostra isso. Ao abrir de novo, a tela volta ao
  * último estado salvo.
  */
-import { isNativeApp } from './native-ble.js'; // precisa vir primeiro: no APK cria o navigator.bluetooth
+import { isNativeApp, nativeSleep } from './native-ble.js'; // precisa vir primeiro: no APK cria o navigator.bluetooth
 import * as P from './protocol.js';
 import { LedConnection } from './ble.js';
 import { SCENES, CATEGORIES, TRIGGERS, SceneRunner } from './scenes.js';
@@ -18,6 +18,9 @@ import { SpotifyLink } from './spotify.js';
 import { SoundEngine, PANEL, mixGet, mixSet } from './sound.js';
 import { LightTimer } from './timer.js';
 import { createBridge, waitSent } from './twitch-bridge.js';
+import { VERSION } from './version.js';
+import { PRESETS, SLEEP_MIN, presetLight, fadeFrame, sleepSteps, explain } from './lights.js';
+import { createSimple } from './simple.js';
 import { BeatAnalyzer, MusicLight, LightSender, LINK, STYLES, listInputs, isLoopback, choosePalette } from './musicsync.js';
 
 const $ = (id) => document.getElementById(id);
@@ -27,6 +30,9 @@ const DEFAULTS = {
   hue: 0, sat: 1, brightness: 100, on: true, effect: null, scene: null, speed: 50, order: 'GRB', sceneCat: 'rpg', soundOn: true, volume: 80, lightDelay: 80,
   timer: { onAt: '18:00', onEnabled: false, offAt: '23:30', offEnabled: false, sleepUntil: null, wakeAt: '07:00', wakeEnabled: false },
   favs: [],
+  preset: null, // luz pronta acesa: 'aconchego' | 'leitura' | 'relaxar' | 'dormir'
+  last: null, // última luz usada (o "Ligar" volta para ela)
+  whites: {}, // calibragem deste celular: { aconchego: { hue, sat }, leitura: { hue, sat } }
   soundExtras: {}, // camadas opcionais ligadas: { tavern_voices: true, ... }
   intensity: 1, // eventos de som: 0,5 baixa · 1 média · 1,8 alta
   themeSpeed: 50, themeIntensity: 100, themeEvents: 50, // sliders dos temas de fogo e ambiente
@@ -36,6 +42,13 @@ const saved = JSON.parse(localStorage.getItem('led-state') || '{}');
 const state = { ...DEFAULTS, ...saved, timer: { ...DEFAULTS.timer, ...saved.timer }, ms: { ...DEFAULTS.ms, ...saved.ms } };
 const save = () => localStorage.setItem('led-state', JSON.stringify(state));
 
+/* ---------------- modo Simples ou Completo ---------------- */
+// Os dois modos são a MESMA página com partes escondidas. Se fossem duas páginas,
+// trocar de modo derrubaria o Bluetooth, que morre quando a página fecha.
+// Quem já usava o app (tem estado salvo) continua no Completo.
+let mode = localStorage.getItem('app-mode') ?? (localStorage.getItem('led-state') ? 'completo' : 'simples');
+document.documentElement.dataset.mode = mode;
+
 const conn = new LedConnection();
 
 /* ---------------- status da conexão ---------------- */
@@ -44,15 +57,49 @@ const STATUS_TEXT = {
   conectando: 'Conectando…',
   conectado: 'Conectado',
   reconectando: 'Reconectando…',
+  pausado: 'Em pausa: a fita está livre para outro celular',
 };
 
+// A fita não responde nada, e outro celular pode ter mexido nela. Depois de uma
+// conexão nova não sabemos se está acesa: `sure` diz se já mandamos algo desde então.
+let sure = false;
+
 conn.addEventListener('state', ({ detail: { state: s, detail } }) => {
+  if (s === 'conectado' ? conn.fresh : s !== 'reconectando') {
+    if (sure) rememberLight(); // para o "Ligar" voltar a ela
+    sure = false;
+  }
   $('status').dataset.state = s;
   $('status-text').textContent = STATUS_TEXT[s] + (detail ? ` · ${detail}` : '');
   const btn = $('btn-connect');
   btn.disabled = s === 'conectando';
   btn.textContent = s === 'conectado' || s === 'reconectando' ? 'Desconectar' : 'Conectar';
   btn.classList.toggle('secondary', s === 'conectado');
+  const problem = s === 'desconectado' && conn.error ? explain(conn.error.e, conn.error) : null;
+  $('problem').hidden = !problem;
+  if (problem) {
+    $('problem-title').textContent = problem.title;
+    $('problem-steps').replaceChildren(...problem.steps.map((x) => Object.assign(document.createElement('li'), { textContent: x })));
+  }
+  renderPower();
+});
+
+/* ---------------- tela do modo Simples ---------------- */
+const simple = createSimple({
+  state, conn, native: isNativeApp, supported: LedConnection.isSupported(), version: VERSION,
+  sure: () => sure,
+  on: () => turnOn(), off: () => setPower(false),
+  preset: (id) => applyPreset(id),
+  brightness: (v) => setBrightness(v),
+  connect: () => connectLight(), pick: () => pickLight(),
+  wheel: (canvas, knob) => makeWheel(canvas, knob, () => ensureOn()),
+  placeKnob: () => placeKnob(),
+  scene: (sc) => (state.scene === sc.id ? (stopScene(), restoreStatic()) : startScene(sc)),
+  volume(v) {
+    if (state.soundOn !== v > 0) { state.soundOn = v > 0; $('sound-on').checked = state.soundOn; syncSound(); }
+    if (v) setVolume(v); else save();
+  },
+  completo: () => setMode('completo'),
 });
 
 const logLines = [];
@@ -64,29 +111,54 @@ function log(msg) {
 conn.addEventListener('sent', (e) => log(P.toHex(e.detail)));
 conn.addEventListener('log', (e) => log(e.detail));
 
-$('btn-connect').addEventListener('click', async () => {
-  if (conn.state === 'conectado' || conn.state === 'reconectando') {
-    conn.disconnect();
-    return;
-  }
-  try {
-    await conn.pick();
-  } catch (e) {
-    // NotFoundError = usuário fechou o seletor ou nenhuma fita apareceu
-    const msg = e.name === 'NotFoundError'
-      ? 'Nenhuma fita escolhida. Ela está ligada e com o app MR Star fechado?'
-      : e.message;
-    conn.setState('desconectado', '');
-    $('status-text').textContent = msg;
-    log(`Erro: ${e.name}: ${e.message}`);
-  }
+/** Conecta: volta à fita já escolhida ou, na 1ª vez, abre a lista. A falha aparece na tela pelo evento 'state'. */
+const connectLight = () => (conn.device ? conn.retry() : conn.pick()).catch(() => {});
+const pickLight = () => conn.pick().catch(() => {});
+$('btn-connect').addEventListener('click', () => {
+  if (conn.state === 'conectado' || conn.state === 'reconectando') conn.disconnect();
+  else connectLight();
+});
+$('btn-pick').addEventListener('click', pickLight);
+$('btn-pick-2').addEventListener('click', pickLight);
+
+/* ---------------- dois celulares na mesma fita ---------------- */
+// A fita aceita uma conexão por vez. Saiu da tela e nada está em andamento:
+// solta, para o outro celular conseguir usar. Voltou: pega de novo.
+// Música, cenas, efeitos e timers precisam do app mandando ou vigiando: seguram.
+const RELEASE_MS = 3000; // trocar de app rapidinho não derruba a conexão
+let twitchOn = false;
+const inUse = () => !!(scenes.current || ms.analyzer || twitchOn || (state.on && state.effect !== null)
+  || state.timer.sleepUntil || state.timer.onEnabled || state.timer.offEnabled || state.timer.wakeEnabled);
+let releaseTimer = 0;
+function releaseIfIdle() {
+  const idle = () => document.hidden && !inUse();
+  if (idle()) conn.release(idle);
+}
+document.addEventListener('visibilitychange', () => {
+  clearTimeout(releaseTimer);
+  if (document.hidden) releaseTimer = setTimeout(releaseIfIdle, RELEASE_MS);
+  else conn.resume();
 });
 
 /* ---------------- roda de cores ---------------- */
-const canvas = $('wheel');
-const ctx = canvas.getContext('2d');
+// A mesma roda aparece no Completo e no Simples: cada uma tem seu canvas e seu marcador.
+const wheels = [];
+function makeWheel(canvas, knob, before) {
+  drawWheel(canvas);
+  wheels.push({ canvas, knob });
+  // Pointer Events cobrem mouse e toque com o mesmo código.
+  canvas.addEventListener('pointerdown', (ev) => {
+    canvas.setPointerCapture(ev.pointerId);
+    before?.();
+    pickFromPointer(canvas, ev);
+  });
+  canvas.addEventListener('pointermove', (ev) => {
+    if (canvas.hasPointerCapture(ev.pointerId)) pickFromPointer(canvas, ev);
+  });
+}
 
-function drawWheel() {
+function drawWheel(canvas) {
+  const ctx = canvas.getContext('2d');
   const { width: w } = canvas;
   const c = w / 2;
   // Gradiente cônico = matiz em volta. Começa em -90° para o vermelho ficar em cima.
@@ -102,21 +174,23 @@ function drawWheel() {
   ctx.beginPath(); ctx.arc(c, c, c, 0, Math.PI * 2); ctx.fill();
 }
 
+const cssColor = (hue, sat) => `hsl(${hue} 100% ${100 - sat * 50}%)`;
 function placeKnob() {
-  const r = canvas.clientWidth / 2;
   const a = ((state.hue - 90) * Math.PI) / 180;
-  const knob = $('knob');
-  knob.style.left = `${r + Math.cos(a) * state.sat * r}px`;
-  knob.style.top = `${r + Math.sin(a) * state.sat * r}px`;
-  const css = `hsl(${state.hue} 100% ${100 - state.sat * 50}%)`;
-  document.documentElement.style.setProperty('--led', css);
+  for (const { canvas, knob } of wheels) {
+    const r = canvas.clientWidth / 2;
+    knob.style.left = `${r + Math.cos(a) * state.sat * r}px`;
+    knob.style.top = `${r + Math.sin(a) * state.sat * r}px`;
+  }
+  document.documentElement.style.setProperty('--led', cssColor(state.hue, state.sat));
 }
 
-function pickFromPointer(ev) {
+function pickFromPointer(canvas, ev) {
   const rect = canvas.getBoundingClientRect();
   const x = ev.clientX - rect.left - rect.width / 2;
   const y = ev.clientY - rect.top - rect.height / 2;
   const r = rect.width / 2;
+  leavePreset();
   state.hue = (Math.atan2(y, x) * 180 / Math.PI + 90 + 360) % 360;
   state.sat = Math.min(1, Math.hypot(x, y) / r);
   state.effect = null;
@@ -130,16 +204,8 @@ function pickFromPointer(ev) {
 function sendColor() {
   save();
   conn.send(P.color(state.hue, state.sat, state.order));
+  sleepChanged();
 }
-
-// Pointer Events cobrem mouse e toque com o mesmo código.
-canvas.addEventListener('pointerdown', (ev) => {
-  canvas.setPointerCapture(ev.pointerId);
-  pickFromPointer(ev);
-});
-canvas.addEventListener('pointermove', (ev) => {
-  if (canvas.hasPointerCapture(ev.pointerId)) pickFromPointer(ev);
-});
 window.addEventListener('resize', placeKnob);
 
 /* ---------------- brilho ---------------- */
@@ -152,19 +218,114 @@ function setBrightness(value) {
   $('brightness-out').textContent = `${value}%`;
   save();
   conn.send(P.brightness(value)); // a fila descarta valores intermediários
+  sleepChanged();
+  simple.render();
 }
 bright.addEventListener('input', () => setBrightness(Number(bright.value)));
 
 /* ---------------- power ---------------- */
-function renderPower() { $('btn-power').classList.toggle('on', state.on); }
+function renderPower() {
+  $('btn-power').classList.toggle('on', state.on && sure);
+  simple.render();
+}
 function setPower(on) {
+  if (!on) {
+    rememberLight();
+    stopScene(); stopMusicSync(false); // cena mandando cor com a fita desligada não faz sentido
+    if (state.timer.sleepUntil) startSleep(0); // apagou antes da hora: o modo sono acabou
+    state.preset = null;
+  }
   state.on = on;
-  if (!on) { stopScene(); stopMusicSync(false); } // cena mandando cor com a fita desligada não faz sentido
+  sure = true;
   renderPower();
   save();
   conn.send(P.power(on));
 }
-$('btn-power').addEventListener('click', () => setPower(!state.on));
+/** Garante a fita acesa antes de mandar uma luz (também quando não sabemos o estado dela). */
+function ensureOn() { if (!state.on || !sure) setPower(true); }
+
+/* ---------------- última luz ---------------- */
+/** Guarda a luz atual para o próximo "Ligar". Luz de dormir não conta: ninguém quer acordar nela. */
+function rememberLight() {
+  if (!state.on) return; // já foi guardada ao desligar
+  const sc = SCENES.find((x) => x.id === state.scene);
+  if (state.preset === 'dormir' || sc?.id === 'sleep') return;
+  const { hue, sat, brightness, preset } = state;
+  // cenas que pedem microfone ou tela não voltam sozinhas: fica a cor
+  const scene = sc && !sc.audio && !sc.screen ? sc.id : null;
+  state.last = { hue, sat, brightness, preset, scene, effect: scene ? null : state.effect };
+}
+/** Liga na última luz usada neste celular. */
+function turnOn() {
+  const L = state.last;
+  setPower(true);
+  if (!L) { applyPreset('aconchego'); return; } // primeira vez neste celular
+  Object.assign(state, { hue: L.hue, sat: L.sat, effect: L.effect, preset: L.preset });
+  setBrightness(L.brightness);
+  const sc = SCENES.find((x) => x.id === L.scene);
+  if (sc) startScene(sc);
+  else if (L.effect !== null) { conn.send(P.effect(L.effect)); conn.send(P.speed(state.speed)); } else sendColor();
+  placeKnob();
+  markEffect();
+  save();
+}
+$('btn-power').addEventListener('click', () => (state.on && sure ? setPower(false) : turnOn()));
+
+/* ---------------- luzes prontas e calibragem ---------------- */
+function leavePreset() {
+  if (state.preset === 'dormir') startSleep(0);
+  state.preset = null;
+  simple.render();
+}
+function applyPreset(id) {
+  const p = presetLight(id, state.whites);
+  if (id === 'dormir' && state.on) rememberLight();
+  leavePreset();
+  stopMusicSync(false);
+  stopScene();
+  ensureOn();
+  Object.assign(state, { hue: p.hue, sat: p.sat, effect: null, preset: id });
+  setBrightness(p.brightness);
+  sendColor();
+  placeKnob();
+  markEffect();
+  if (id === 'dormir') { startSleep(SLEEP_MIN); if (!nativeSleep) simple.night(true); }
+  save();
+  simple.render();
+}
+for (const b of document.querySelectorAll('[data-preset]')) b.addEventListener('click', () => applyPreset(b.dataset.preset));
+
+let whiteId = 'aconchego';
+function renderWhites() {
+  const p = presetLight(whiteId, state.whites);
+  for (const b of document.querySelectorAll('[data-white]')) {
+    b.classList.toggle('active', b.dataset.white === whiteId);
+    b.setAttribute('aria-pressed', b.dataset.white === whiteId);
+  }
+  $('white-hue').value = p.hue;
+  $('white-sat').value = Math.round(p.sat * 100);
+  $('white-hue-out').textContent = `${p.hue}°`;
+  $('white-sat-out').textContent = `${Math.round(p.sat * 100)}%`;
+  $('white-swatch').style.background = cssColor(p.hue, p.sat);
+}
+for (const b of document.querySelectorAll('[data-white]')) {
+  b.addEventListener('click', () => { whiteId = b.dataset.white; applyPreset(whiteId); renderWhites(); });
+}
+function calibrate(value) {
+  if (value) state.whites[whiteId] = value; else delete state.whites[whiteId];
+  if (state.preset !== whiteId) applyPreset(whiteId);
+  const p = presetLight(whiteId, state.whites);
+  Object.assign(state, { hue: p.hue, sat: p.sat });
+  placeKnob();
+  sendColor();
+  renderWhites();
+}
+for (const id of ['white-hue', 'white-sat']) {
+  $(id).addEventListener('input', () => calibrate({ hue: Number($('white-hue').value), sat: Number($('white-sat').value) / 100 }));
+}
+$('white-reset').addEventListener('click', () => calibrate(null));
+$('btn-calibrate').addEventListener('click', () => { $('settings').showModal(); $('whites').scrollIntoView(); applyPreset(whiteId); });
+renderWhites();
 
 /* ---------------- efeitos ---------------- */
 const effectsBox = $('effects');
@@ -173,6 +334,7 @@ for (const fx of P.EFFECTS) {
   b.textContent = fx.name;
   b.dataset.id = fx.id;
   b.addEventListener('click', () => {
+    leavePreset();
     state.effect = fx.id;
     stopMusicSync(false);
     stopScene();
@@ -188,6 +350,7 @@ function markEffect() {
   $('btn-static').classList.toggle('active', state.effect === null && !state.scene);
 }
 $('btn-static').addEventListener('click', () => {
+  leavePreset();
   state.effect = null;
   stopMusicSync(false);
   stopScene();
@@ -233,13 +396,7 @@ function sleepProgress() {
   if (!sleepUntil || !sleepFrom) return 0;
   return Math.min(1, Math.max(0, (Date.now() - sleepFrom) / (sleepUntil - sleepFrom)));
 }
-function sleepify(f) {
-  const p = sleepProgress();
-  if (!p) return f;
-  const warm = Math.min(1, p * 1.5);
-  const dh = ((28 - f.hue + 540) % 360) - 180; // gira até o âmbar pelo caminho curto
-  return { ...f, hue: (f.hue + dh * warm + 360) % 360, sat: f.sat + (1 - f.sat) * warm, bri: Math.max(1, (f.bri ?? state.brightness) * (1 - 0.97 * p)) };
-}
+const sleepify = (f) => fadeFrame(f, sleepProgress(), state.brightness);
 function applySleep() {
   const p = sleepProgress();
   sound.setVolume((state.volume / 100) * (1 - p));
@@ -259,6 +416,36 @@ const scenes = new SceneRunner((f0) => {
   document.documentElement.style.setProperty('--led', `hsl(${f.hue} 100% ${100 - f.sat * 50}%)`);
 });
 scenes.speed = sceneSpeed();
+
+/** Começa (ou cancela, com 0) o "desligar em X minutos". */
+function startSleep(minutes) {
+  timer.setSleep(minutes);
+  $('sleep').value = [...$('sleep').options].some((o) => o.value === String(minutes)) ? String(minutes) : '0';
+  if (!minutes) simple.night(false);
+  syncNativeSleep();
+}
+// No APK, um serviço do Android cumpre a mesma agenda com a tela apagada.
+let nativeSleeping = false;
+function syncNativeSleep() {
+  if (!nativeSleep) return;
+  const { sleepFrom, sleepUntil } = state.timer;
+  if (!sleepUntil) {
+    if (nativeSleeping) nativeSleep.stop().catch((e) => log(`Dormir: ${e.message}`));
+    nativeSleeping = false;
+    return;
+  }
+  nativeSleeping = true;
+  const light = scenes.current || state.effect !== null ? null : { hue: state.hue, sat: state.sat, brightness: state.brightness };
+  nativeSleep.start(sleepSteps({ from: sleepFrom, until: sleepUntil, now: Date.now(), light, order: state.order }))
+    .catch((e) => { nativeSleeping = false; log(`Dormir: ${e.message}`); if (mode === 'simples') simple.night(true); });
+}
+let sleepSync = 0;
+/** Mexeu na luz durante o modo sono: refaz a agenda do serviço (com folga, para o arrastar do dedo). */
+function sleepChanged() {
+  if (!nativeSleep || !state.timer.sleepUntil) return;
+  clearTimeout(sleepSync);
+  sleepSync = setTimeout(syncNativeSleep, 500);
+}
 
 /* ---------------- som ambiente ---------------- */
 const sound = new SoundEngine();
@@ -350,13 +537,16 @@ $('light-delay').addEventListener('input', (e) => {
 });
 $('light-delay-test').addEventListener('click', () => scenes.fire(TRIGGERS.find((x) => x.id === 'lightning')));
 $('sound-on').checked = state.soundOn;
-$('sound-on').addEventListener('change', (e) => { state.soundOn = e.target.checked; save(); syncSound(); });
+$('sound-on').addEventListener('change', (e) => { state.soundOn = e.target.checked; save(); syncSound(); simple.render(); });
 $('volume').value = state.volume;
-$('volume').addEventListener('input', (e) => {
-  state.volume = Number(e.target.value);
+function setVolume(v) {
+  state.volume = v;
+  $('volume').value = v;
   save();
-  sound.setVolume((state.volume / 100) * (1 - sleepProgress()));
-});
+  sound.setVolume((v / 100) * (1 - sleepProgress()));
+  simple.render();
+}
+$('volume').addEventListener('input', (e) => setVolume(Number(e.target.value)));
 
 // depois de um gatilho, devolve o brilho do slider (cenas sem brilho próprio usam ele)
 scenes.defaultBri = () => state.brightness;
@@ -402,7 +592,7 @@ for (const def of TRIGGERS) {
   const b = document.createElement('button');
   b.textContent = def.name;
   b.addEventListener('click', () => {
-    if (!state.on) setPower(true);
+    ensureOn();
     scenes.fire(def);
   });
   $('triggers').append(b);
@@ -425,7 +615,8 @@ for (const sc of SCENES) {
 async function startScene(sc) {
     try {
       stopMusicSync(false); // Music Sync e cenas não dividem a fita
-      if (!state.on) setPower(true);
+      leavePreset();
+      ensureOn();
       state.effect = null;
       conn.send(P.brightness(state.brightness)); // cenas sem brilho próprio usam o do slider
       if (!sc.audio) scenes.stopAudio(); // cena sem som: encerra a captura de áudio
@@ -434,6 +625,8 @@ async function startScene(sc) {
       syncSound(); // o clique conta como "gesto do usuário": o navegador libera o áudio
       renderAudio();
       state.scene = sc.id;
+      save(); // fechou o app com a cena tocando: o "Ligar" volta para ela
+      sleepChanged();
       markScene();
       markEffect();
       return true;
@@ -445,6 +638,7 @@ async function startScene(sc) {
     }
 }
 function markScene() {
+  simple.render();
   for (const b of scenesBox.children) b.classList.toggle('active', b.dataset.scene === state.scene);
   $('scene-hint').textContent = state.scene ? 'toque de novo para parar' : 'feitas pelo app';
 }
@@ -509,7 +703,7 @@ $('btn-spotify').addEventListener('click', async () => {
   }
 });
 spotify.handleRedirect()
-  .then(() => { renderSpotify(); if (spotify.loggedIn) { state.sceneCat = 'music'; renderCat(); spotify.start(); } })
+  .then(() => { renderSpotify(); if (spotify.loggedIn && mode === 'completo') { state.sceneCat = 'music'; renderCat(); spotify.start(); } })
   .catch((e) => { $('spotify-text').textContent = e.message; log(`Spotify: ${e.message}`); });
 
 /* ---------------- Music Sync ---------------- */
@@ -594,7 +788,7 @@ async function startMusicSync() {
     stopScene();
     scenes.stopAudio(); // solta microfone/tela de alguma cena de música antiga
     state.effect = null; markEffect();
-    if (!state.on) setPower(true);
+    ensureOn();
     ms.light = new MusicLight();
   }
   const a = new BeatAnalyzer();
@@ -668,11 +862,14 @@ function onMusicFrame(a) {
 /* ---------------- timer ---------------- */
 const timer = new LightTimer(state.timer, (on, reason) => {
   log(reason);
-  setPower(on);
+  if (on) turnOn(); else setPower(false);
   // Se a conexão caiu, tenta voltar (o navegador permite reconectar a um
   // dispositivo já escolhido sem clique). A fila guarda o comando até lá.
-  if (conn.state === 'desconectado' && conn.device) conn.connect().catch((e) => log(e.message));
+  // keep: esta ordem é nova, então a fila dela tem de ser entregue
+  if (['desconectado', 'pausado'].includes(conn.state) && conn.device) conn.retry({ keep: true }).catch((e) => log(e.message));
 }, save);
+// passou da hora com o app congelado: não sabemos se a luz está acesa, e não mexemos nela
+timer.onMissed = () => { log('Timer: a hora de desligar passou com o app parado'); state.preset = null; sure = false; save(); simple.night(false); renderPower(); };
 
 const bindTimer = (kind) => {
   const en = $(`${kind}-enabled`);
@@ -692,19 +889,21 @@ bindTimer('off');
 bindTimer('wake');
 $('sleep').addEventListener('change', (e) => {
   const min = Number(e.target.value);
-  timer.setSleep(min);
+  startSleep(min);
   if (!min && state.on && !scenes.current) restoreStatic(); // cancelou: volta ao normal
 });
 // amanhecer: liga a fita e roda a cena "Amanhecer" (30 min)
 timer.onWake = () => {
   log('Timer: amanhecer');
-  if (conn.state === 'desconectado' && conn.device) conn.connect().catch((e) => log(e.message));
+  if (['desconectado', 'pausado'].includes(conn.state) && conn.device) conn.retry({ keep: true }).catch((e) => log(e.message));
   if (state.scene !== 'sunrise') document.querySelector('[data-scene="sunrise"]')?.click();
 };
 const renderTimer = () => {
   $('timer-summary').textContent = timer.summary();
   if (!state.timer.sleepUntil) $('sleep').value = '0';
   applySleep(); // roda a cada 10 s: vai apagando a luz e o som aos poucos
+  simple.render();
+  releaseIfIdle(); // o timer acabou com o app fora da tela: solta a fita
 };
 timer.addEventListener('change', renderTimer);
 renderTimer();
@@ -744,7 +943,8 @@ function applyFav(fav) {
   bright.value = state.brightness; $('brightness-out').textContent = `${state.brightness}%`;
   $('sound-on').checked = state.soundOn; $('volume').value = state.volume;
   sound.setVolume((state.volume / 100) * (1 - sleepProgress()));
-  if (!state.on) setPower(true);
+  leavePreset();
+  ensureOn();
   if (fav.scene) {
     const sc = SCENES.find((s) => s.id === fav.scene);
     if (sc) { state.sceneCat = sc.cat; save(); renderCat(); }
@@ -763,7 +963,7 @@ function applyFav(fav) {
 // 1-9: cenas da aba aberta · Q W E R T Y U I: gatilhos · ← →: troca de aba · Esc: para a cena
 const TRIGGER_KEYS = 'qwertyui';
 document.addEventListener('keydown', (e) => {
-  if (e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
+  if (mode !== 'completo' || e.ctrlKey || e.altKey || e.metaKey || e.repeat) return;
   if (e.target.closest?.('input, select, textarea') || document.querySelector('dialog[open]')) return;
   const k = e.key.toLowerCase();
   if (k >= '1' && k <= '9') {
@@ -791,6 +991,7 @@ orderSel.value = state.order;
 orderSel.addEventListener('change', () => { state.order = orderSel.value; save(); if (!scenes.current) sendColor(); });
 
 $('btn-settings').addEventListener('click', () => $('settings').showModal());
+$('app-version').textContent = `Versão ${VERSION}`;
 for (const b of document.querySelectorAll('[data-test]')) {
   b.addEventListener('click', () => {
     // Teste: cor pura, saturação total, usando a ordem escolhida.
@@ -799,8 +1000,9 @@ for (const b of document.querySelectorAll('[data-test]')) {
 }
 
 /* ---------------- inicialização ---------------- */
-drawWheel();
+makeWheel($('wheel'), $('knob'));
 placeKnob();
+if (saved.hue !== undefined) rememberLight(); // o app fechou com uma cena tocando: o "Ligar" volta para ela
 renderPower();
 state.scene = null; // cenas não continuam sozinhas depois de reabrir o app
 markEffect();
@@ -815,6 +1017,7 @@ if (isNativeApp || matchMedia('(pointer: coarse)').matches) document.querySelect
 if (!LedConnection.isSupported()) {
   $('unsupported').hidden = false;
   $('btn-connect').disabled = true;
+  simple.render();
 } else {
   conn.tryRemembered().catch(() => {});
 }
@@ -834,7 +1037,8 @@ const control = {
     Object.assign(state, { hue, sat, effect: null });
     stopMusicSync(false);
     stopScene();
-    if (!state.on) setPower(true);
+    leavePreset();
+    ensureOn();
     placeKnob();
     markEffect();
     sendColor();
@@ -848,13 +1052,13 @@ const control = {
   },
   power(on) {
     const sent = waitSent(conn, same(P.power(on)));
-    setPower(on);
+    if (on) turnOn(); else setPower(false);
     return sent;
   },
   async scene(id) {
     lastSceneCmd = {}; // senão uma cor repetida não sairia e não haveria confirmação
     const sent = waitSent(conn, opIs(P.OP.COLOR));
-    if (!state.on) setPower(true);
+    ensureOn();
     stopMusicSync(false);
     return (await startScene(SCENES.find((s) => s.id === id))) && sent;
   },
@@ -866,6 +1070,7 @@ const bridge = createBridge({
   control,
   onChange(i) {
     twitchPaused = i.paused;
+    twitchOn = i.bot;
     $('tw-bot').textContent = i.bot ? 'conectado' : 'desconectado';
     $('tw-twitch').textContent = i.twitch ? 'ativa' : 'indisponível';
     $('tw-ble').textContent = conn.char ? 'conectado' : 'desconectado';
@@ -887,8 +1092,28 @@ $('tw-save').addEventListener('click', () => {
   localStorage.setItem('twitch-bridge', JSON.stringify(cfg));
   bridge.connect(cfg);
 });
-if (isNativeApp) $('tw-card').hidden = true; // o bot roda no PC
-else if (twitchCfg()) bridge.connect(twitchCfg());
+if (isNativeApp) { $('tw-card').hidden = true; $('tw-setup').hidden = true; } // o bot roda no PC
+const startCompleto = () => { if (!isNativeApp && twitchCfg()) bridge.connect(twitchCfg()); };
+
+/** Troca de modo sem recarregar a página, para não derrubar o Bluetooth. */
+function setMode(next) {
+  mode = next;
+  localStorage.setItem('app-mode', mode);
+  document.documentElement.dataset.mode = mode;
+  for (const d of document.querySelectorAll('dialog[open]')) d.close();
+  if (mode === 'simples') { // no Simples nada de Twitch, Spotify ou captura de áudio
+    if (ms.analyzer) stopMusicSync(true);
+    if (scenes.current?.audio || scenes.current?.screen) { stopScene(); restoreStatic(); }
+    scenes.stopAudio();
+    spotify.stop();
+    bridge.stop();
+  } else startCompleto();
+  simple.show('home');
+  placeKnob();
+  scrollTo(0, 0);
+}
+$('btn-to-simple').addEventListener('click', () => setMode('simples'));
+if (mode === 'completo') startCompleto();
 
 // Service worker: permite abrir o app sem internet e instalar como PWA.
 if ('serviceWorker' in navigator && !isNativeApp) { // no APK os arquivos já estão dentro do app

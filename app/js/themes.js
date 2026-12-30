@@ -242,4 +242,66 @@ export const THEMES = [
     if (mem.dropUntil > t) return { ...on, bri: 15 }; // queda brusca
     return on;
   }),
+
+  /* ---------------- Novos (30/12/2026): só no modo Completo ---------------- */
+  T('ambient', 'th-lighthouse', '🗼 Farol', (t) => {
+    // mar à noite; o facho gira a cada 9 s: chega devagar, passa e vai embora
+    const d = Math.abs(((t % 9) / 9) - 0.5) * 9; // segundos até o meio da passagem
+    const beam = Math.exp(-((d / 0.7) ** 2));
+    const sea = { hue: 218 + 8 * N[0](t * 0.1), sat: 0.95, bri: 5 + 4 * N[1](t * 0.25) };
+    return mix(sea, { hue: 45, sat: 0.25, bri: 90 }, beam);
+  }, { novo: true, sound: ['ocean'] }),
+
+  T('ambient', 'th-train', '🚂 Trem noturno', (t, { mem }) => {
+    // cabine âmbar; o trem acelera e freia num ciclo de 90 s e as luzes de fora
+    // passam no ritmo dele. A posição é a soma da velocidade ao longo do tempo.
+    const dt = clamp(t - (mem.t ?? t), 0, 0.2);
+    mem.t = t;
+    const v = 0.12 + 0.75 * (0.5 - 0.5 * Math.cos((2 * Math.PI * t) / 90)); // luzes por segundo
+    mem.pos = (mem.pos ?? 0) + v * dt;
+    const lamp = Math.exp(-((((mem.pos % 1) - 0.5) / 0.13) ** 2));
+    const cabin = { hue: 24, sat: 1, bri: 14 + 3 * N[2](t * 1.5) };
+    return mix(cabin, { hue: 40, sat: 0.55, bri: 75 }, lamp);
+  }, { novo: true }),
+
+  T('ambient', 'th-aquarium', '🐠 Aquário', (t, { mem, opt }) => {
+    // reflexo da água: dois ruídos multiplicados dão brilhos curtos e irregulares
+    const shine = N[3](t * 0.9) * N[4](t * 1.3);
+    const water = { hue: 184 + 16 * N[5](t * 0.12), sat: 0.85, bri: 22 + 45 * shine };
+    if (every(mem, 'fishNext', t, 14, opt)) mem.fishAt = t;
+    const p = mem.fishAt === undefined ? 1 : (t - mem.fishAt) / 2.6;
+    const fish = p < 1 ? Math.sin(Math.PI * p) ** 2 : 0; // o peixe laranja chega e some devagar
+    return mix(water, { hue: 18, sat: 1, bri: 60 }, 0.85 * fish);
+  }, { novo: true }),
+
+  T('ambient', 'th-meteors', '☄️ Chuva de meteoros', (t, { mem, opt }) => {
+    // céu quase preto; o risco nasce branco, esverdeia (níquel queimando) e apaga
+    if (every(mem, 'meteorNext', t, 7, opt)) { mem.meteorAt = t; mem.meteorAmp = 0.4 + 0.6 * Math.random(); }
+    const sky = { hue: 245, sat: 1, bri: 3 + 2 * N[6](t * 0.2) };
+    const age = mem.meteorAt === undefined ? 9 : t - mem.meteorAt;
+    if (age > 1.6) return sky;
+    const trail = { hue: 150, sat: clamp(age / 0.5) * 0.8, bri: 95 * mem.meteorAmp };
+    return mix(sky, trail, Math.exp(-age / 0.4));
+  }, { novo: true, sound: ['crickets'] }),
+
+  T('ambient', 'th-eclipse', '🌘 Eclipse', (t) => {
+    // ciclo de 5 min: dia dourado -> vermelho escuro -> clarão do "anel de diamante" -> dia
+    const s = t % 300;
+    const day = { hue: 38, sat: 0.6, bri: 80 };
+    const dark = { hue: 4, sat: 1, bri: 7 + 2 * N[7](t * 0.3) };
+    const cover = clamp((s - 40) / 110); // a lua vai cobrindo entre 40 s e 150 s
+    if (s < 200) return mix(day, dark, cover * cover * (3 - 2 * cover));
+    const back = clamp((s - 200) / 90);
+    const flash = Math.exp(-(s - 200) / 1.5);
+    return mix(mix(dark, day, back * back * (3 - 2 * back)), { hue: 48, sat: 0.12, bri: 100 }, flash);
+  }, { novo: true }),
+
+  T('ambient', 'th-cinema', '🎬 Sessão de cinema', (t, { mem, opt }) => {
+    // cada corte sorteia o clima da próxima tomada, como a luz de um filme na parede
+    if (!mem.shot || every(mem, 'cut', t, 4.5, opt)) {
+      const [hue, sat, bri] = [[212, 0.6, 35], [205, 0.35, 60], [30, 0.75, 45], [24, 0.9, 25], [170, 0.45, 30], [45, 0.25, 75], [225, 0.85, 12]][Math.floor(Math.random() * 7)];
+      mem.shot = { hue, sat, bri };
+    }
+    return { ...mem.shot, bri: mem.shot.bri * (0.88 + 0.24 * N[8](t * 1.2)) };
+  }, { novo: true }),
 ];
